@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
 from app.core.ingest_auth import authorize_monitoring_read, authorize_threshold_write
+from app.core.security import Principal
 from app.schemas.actions import (
     ActionChanged,
     ActionCreate,
@@ -23,14 +24,14 @@ router = APIRouter(tags=["Treatment Evaluation"])
     "/ponds/{pondId}/actions",
     status_code=201,
     response_model=ActionCreated,
-    dependencies=[Depends(authorize_threshold_write)],
 )
 def record_action(
     pondId: Annotated[str, Path(min_length=1, max_length=32)],
     payload: ActionCreate,
     db: Annotated[Session, Depends(get_db)],
+    actor: Annotated[Principal, Depends(authorize_threshold_write)],
 ) -> dict:
-    action = create_action(db, pondId, payload)
+    action = create_action(db, pondId, payload, actor.actor_label if actor.actor_user_id is None else actor.role, actor.actor_user_id)
     return {
         "actionId": action.id,
         "decisionType": action.decision_type,
@@ -44,15 +45,15 @@ def record_action(
 @router.patch(
     "/ponds/{pondId}/actions/{actionId}",
     response_model=ActionChanged,
-    dependencies=[Depends(authorize_monitoring_read)],
 )
 def record_action_progress(
     pondId: Annotated[str, Path(min_length=1, max_length=32)],
     actionId: Annotated[str, Path(min_length=1, max_length=36)],
     payload: ActionUpdate,
     db: Annotated[Session, Depends(get_db)],
+    actor: Annotated[Principal, Depends(authorize_monitoring_read)],
 ) -> dict:
-    action = update_action(db, pondId, actionId, payload)
+    action = update_action(db, pondId, actionId, payload, actor.actor_label if actor.actor_user_id is None else actor.role, actor.actor_user_id)
     return {
         "actionId": action.id,
         "status": action.status,

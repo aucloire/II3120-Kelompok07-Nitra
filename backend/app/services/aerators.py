@@ -74,6 +74,8 @@ def queue_aerator_command(
     aerator_id: str,
     payload: AeratorCommandCreate,
     idempotency_key: str | None,
+    actor_role: str = "manager_key",
+    actor_user_id: str | None = None,
 ) -> AeratorCommand:
     aerator = _require_aerator(db, pond_id, aerator_id)
     if not db.get(Pond, pond_id).is_active:
@@ -137,7 +139,8 @@ def queue_aerator_command(
         db.flush()
         db.add(
             AeratorCommandEvent(
-                command_id=command.id, status="queued", actor_role="manager_key"
+                command_id=command.id, status="queued", actor_role=actor_role,
+                actor_user_id=actor_user_id
             )
         )
         if related_action is not None:
@@ -148,7 +151,8 @@ def queue_aerator_command(
                     action_id=related_action.id,
                     event_type="updated",
                     status=related_action.status,
-                    actor_role="manager_key",
+                    actor_role=actor_role,
+                    actor_user_id=actor_user_id,
                     notes=f"Aerator command {command.id} queued; execution unverified",
                 )
             )

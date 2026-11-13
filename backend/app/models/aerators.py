@@ -130,7 +130,7 @@ class AeratorCommandEvent(Base):
             name="ck_aerator_command_events_status",
         ),
         CheckConstraint(
-            "actor_role IN ('manager_key', 'system', 'controller')",
+            "actor_role IN ('manager_key', 'manager', 'system', 'controller')",
             name="ck_aerator_command_events_actor_role",
         ),
     )
@@ -141,6 +141,9 @@ class AeratorCommandEvent(Base):
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     actor_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("app_users.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

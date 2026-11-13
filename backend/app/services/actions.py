@@ -67,7 +67,10 @@ def _evaluate_action(db: Session, action: TreatmentAction) -> None:
     action.evaluation_after_value = measurement.value
 
 
-def create_action(db: Session, pond_id: str, payload: ActionCreate) -> TreatmentAction:
+def create_action(
+    db: Session, pond_id: str, payload: ActionCreate,
+    actor_role: str = "manager_key", actor_user_id: str | None = None,
+) -> TreatmentAction:
     pond = _require_pond(db, pond_id)
     if not pond.is_active:
         raise HTTPException(status_code=409, detail="Pond is inactive")
@@ -92,7 +95,8 @@ def create_action(db: Session, pond_id: str, payload: ActionCreate) -> Treatment
             action_id=action.id,
             event_type="created",
             status=action.status,
-            actor_role="manager_key",
+            actor_role=actor_role,
+            actor_user_id=actor_user_id,
             notes=payload.notes,
         )
     )
@@ -102,7 +106,8 @@ def create_action(db: Session, pond_id: str, payload: ActionCreate) -> Treatment
 
 
 def update_action(
-    db: Session, pond_id: str, action_id: str, payload: ActionUpdate
+    db: Session, pond_id: str, action_id: str, payload: ActionUpdate,
+    actor_role: str = "operator_key", actor_user_id: str | None = None,
 ) -> TreatmentAction:
     _require_pond(db, pond_id)
     action = db.scalar(
@@ -163,7 +168,8 @@ def update_action(
             action_id=action.id,
             event_type="updated",
             status=action.status,
-            actor_role="operator_key",
+            actor_role=actor_role,
+            actor_user_id=actor_user_id,
             notes=payload.notes if "notes" in payload.model_fields_set else None,
         )
     )
@@ -198,6 +204,7 @@ def _serialize_action(action: TreatmentAction, events: list[ActionEvent]) -> dic
                 "eventType": event.event_type,
                 "status": event.status,
                 "actorRole": event.actor_role,
+                "actorUserId": event.actor_user_id,
                 "notes": event.notes,
                 "createdAt": _utc(event.created_at),
             }

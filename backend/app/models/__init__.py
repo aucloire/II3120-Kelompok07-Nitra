@@ -6,9 +6,10 @@ from app.models.alerts import Alert
 from app.models.context import PondContext
 from app.models.monitoring import Device, Measurement, Pond, Reading, Threshold
 from app.models.predictions import Prediction
+from app.models.users import AppUser
 
 __all__ = [
     "ActionEvent", "TreatmentAction", "Aerator", "AeratorCommand", "AeratorCommandEvent",
     "Alert", "Pond", "PondContext", "Device", "Reading", "Measurement", "Threshold",
-    "Prediction",
+    "Prediction", "AppUser",
 ]

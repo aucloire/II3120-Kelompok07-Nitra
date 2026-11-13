@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
@@ -36,10 +36,15 @@ def create_reading(
     pondId: Annotated[str, Path(min_length=1, max_length=32)],
     payload: ReadingCreate,
     db: Annotated[Session, Depends(get_db)],
+    request: Request,
     x_device_key: Annotated[str | None, Header(alias="X-Device-Key")] = None,
     x_operator_key: Annotated[str | None, Header(alias="X-Operator-Key")] = None,
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> ReadingAccepted:
-    authorize_ingest(payload.source_type, x_device_key, x_operator_key)
+    authorize_ingest(
+        payload.source_type, x_device_key, x_operator_key, payload.device_id,
+        payload.source_identifier, authorization, db, request
+    )
     reading = save_reading(db, pondId, payload)
     return ReadingAccepted(
         readingId=reading.id,
