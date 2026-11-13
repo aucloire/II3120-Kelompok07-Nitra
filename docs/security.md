@@ -1,4 +1,4 @@
-# M3C — Authentication and integration security
+# Authentication and integration security
 
 ## Development environment
 
