@@ -1,0 +1,162 @@
+import os
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Measurement, Pond, Prediction, Reading, Threshold
+from app.schemas.monitoring import EXPECTED_UNITS, ParameterCode
+from app.services.monitoring import MAX_FUTURE_SKEW, PLAUSIBLE_RANGES, _utc
+
+
+def _setting(name: str, default: int, maximum: int) -> int:
+    value = int(os.getenv(name, str(default)))
+    if not 1 <= value <= maximum:
+        raise ValueError(f"{name} must be between 1 and {maximum}")
+    return value
+
+
+def _require_timezone(value: datetime, name: str) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{name} must include a timezone offset")
+    return value.astimezone(timezone.utc)
+
+
+def record_prediction(
+    db: Session,
+    *,
+    pond_id: str,
+    parameter_code: ParameterCode,
+    predicted_value: Decimal,
+    generated_at: datetime,
+    target_at: datetime,
+    horizon_minutes: int,
+    model_version: str,
+    source_reading_id: str,
+) -> Prediction:
+    generated_at = _require_timezone(generated_at, "generated_at")
+    target_at = _require_timezone(target_at, "target_at")
+    if not 1 <= horizon_minutes <= 10080:
+        raise ValueError("horizon_minutes must be between 1 and 10080")
+    if abs((target_at - generated_at).total_seconds() - horizon_minutes * 60) > 60:
+        raise ValueError("target_at must match horizon_minutes")
+    if generated_at > datetime.now(timezone.utc) + MAX_FUTURE_SKEW:
+        raise ValueError("generated_at must not be in the future")
+    if not model_version.strip() or len(model_version) > 80:
+        raise ValueError("model_version is required and must be at most 80 characters")
+    minimum, maximum = PLAUSIBLE_RANGES[parameter_code]
+    if not predicted_value.is_finite() or not minimum <= predicted_value <= maximum:
+        raise ValueError("predicted_value is outside the plausible range")
+
+    if db.get(Pond, pond_id) is None:
+        raise ValueError("Pond not found")
+    source = db.get(Reading, source_reading_id)
+    if source is None or source.pond_id != pond_id:
+        raise ValueError("source_reading_id does not belong to this pond")
+    measurement = db.scalar(
+        select(Measurement).where(
+            Measurement.reading_id == source_reading_id,
+            Measurement.parameter_code == parameter_code.value,
+            Measurement.validation_status == "valid",
+        )
+    )
+    if measurement is None:
+        raise ValueError("source reading has no valid measurement for this parameter")
+    max_input_age = _setting("NITRA_PREDICTION_INPUT_MAX_AGE_MINUTES", 60, 1440)
+    recorded_at = _utc(source.recorded_at)
+    if not generated_at - timedelta(minutes=max_input_age) <= recorded_at <= generated_at:
+        raise ValueError("source measurement is stale or after prediction generation")
+
+    threshold = db.scalar(
+        select(Threshold).where(
+            Threshold.pond_id == pond_id,
+            Threshold.parameter_code == parameter_code.value,
+        )
+    )
+    risk_status = "unavailable"
+    if threshold is not None:
+        outside = (
+            (threshold.min_value is not None and predicted_value < threshold.min_value)
+            or (threshold.max_value is not None and predicted_value > threshold.max_value)
+        )
+        risk_status = "warning" if outside else "normal"
+
+    prediction = Prediction(
+        pond_id=pond_id,
+        parameter_code=parameter_code.value,
+        predicted_value=predicted_value,
+        generated_at=generated_at,
+        target_at=target_at,
+        horizon_minutes=horizon_minutes,
+        model_version=model_version,
+        source_reading_id=source_reading_id,
+        risk_status=risk_status,
+        min_value_snapshot=threshold.min_value if threshold is not None else None,
+        max_value_snapshot=threshold.max_value if threshold is not None else None,
+    )
+    db.add(prediction)
+    db.flush()
+    return prediction
+
+
+def get_latest_predictions(
+    db: Session, pond_id: str, parameter_code: ParameterCode | None
+) -> dict:
+    if db.get(Pond, pond_id) is None:
+        raise HTTPException(status_code=404, detail="Pond not found")
+    horizon = _setting("NITRA_PREDICTION_HORIZON_MINUTES", 60, 10080)
+    max_age = _setting("NITRA_PREDICTION_MAX_AGE_MINUTES", 60, 10080)
+    now = datetime.now(timezone.utc)
+    codes = [parameter_code] if parameter_code is not None else list(ParameterCode)
+    result = []
+    for code in codes:
+        latest = db.scalar(
+            select(Prediction)
+            .where(Prediction.pond_id == pond_id, Prediction.parameter_code == code.value)
+            .order_by(Prediction.generated_at.desc(), Prediction.created_at.desc(), Prediction.id.desc())
+            .limit(1)
+        )
+        item = {
+            "parameterCode": code,
+            "predictedValue": None,
+            "unit": EXPECTED_UNITS[code],
+            "generatedAt": None,
+            "targetAt": None,
+            "horizonMinutes": horizon,
+            "modelVersion": None,
+            "predictionStatus": "unavailable",
+            "riskStatus": "unavailable",
+        }
+        if latest is not None:
+            item["horizonMinutes"] = latest.horizon_minutes
+            item["modelVersion"] = latest.model_version
+            generated_at = _utc(latest.generated_at)
+            target_at = _utc(latest.target_at)
+            usable = (
+                generated_at <= now + MAX_FUTURE_SKEW
+                and generated_at >= now - timedelta(minutes=max_age)
+                and target_at > now
+            )
+            if usable:
+                item["predictedValue"] = float(latest.predicted_value)
+                item["generatedAt"] = generated_at
+                item["targetAt"] = target_at
+                item["predictionStatus"] = "valid"
+                item["riskStatus"] = latest.risk_status
+                if latest.risk_status != "unavailable":
+                    threshold = db.scalar(
+                        select(Threshold).where(
+                            Threshold.pond_id == pond_id,
+                            Threshold.parameter_code == code.value,
+                        )
+                    )
+                    if (
+                        threshold is None
+                        or threshold.min_value != latest.min_value_snapshot
+                        or threshold.max_value != latest.max_value_snapshot
+                    ):
+                        item["riskStatus"] = "unavailable"
+        result.append(item)
+    return {"pondId": pond_id, "predictions": result}
