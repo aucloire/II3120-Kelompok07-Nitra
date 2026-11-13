@@ -11,7 +11,11 @@ def test_health_is_process_liveness_only():
     assert response.json()["status"] == "ok"
 
 
-def test_openapi_contains_no_unapproved_business_endpoints():
+def test_openapi_contains_approved_monitoring_endpoints():
     response = client.get("/openapi.json")
     assert response.status_code == 200
-    assert "/api/v1/ponds" not in response.json()["paths"]
+    assert {
+        "/api/v1/ponds",
+        "/api/v1/ponds/{pondId}/readings",
+        "/api/v1/ponds/{pondId}/readings/latest",
+    }.issubset(response.json()["paths"])

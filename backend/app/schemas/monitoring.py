@@ -5,6 +5,7 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -89,3 +90,43 @@ class ReadingAccepted(BaseModel):
     reading_id: str = Field(alias="readingId")
     received_at: datetime = Field(alias="receivedAt")
     validation_status: str = Field(alias="validationStatus")
+
+
+class PondSummary(BaseModel):
+    pondId: str
+    pondName: str
+    commodity: str | None
+
+
+class PondList(BaseModel):
+    ponds: list[PondSummary]
+
+
+class LatestMeasurement(BaseModel):
+    parameterCode: ParameterCode
+    value: float | None
+    unit: str | None
+    recordedAt: datetime | None
+    sourceType: SourceType | None
+    validationStatus: Literal["pending", "valid", "invalid", "unavailable"]
+    freshnessStatus: Literal["fresh", "stale", "unavailable"]
+    parameterStatus: Literal["normal", "warning", "unavailable"]
+
+
+class LatestReadingResponse(BaseModel):
+    pondId: str
+    readings: list[LatestMeasurement]
+
+
+class HistoryMeasurement(BaseModel):
+    readingId: str
+    parameterCode: ParameterCode
+    value: float
+    unit: str | None
+    recordedAt: datetime
+    sourceType: SourceType
+    validationStatus: Literal["pending", "valid", "invalid"]
+
+
+class ReadingHistoryResponse(BaseModel):
+    readings: list[HistoryMeasurement]

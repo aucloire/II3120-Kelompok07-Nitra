@@ -18,7 +18,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5174", "http://127.0.0.1:5174"],
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Device-Key"],
+    allow_headers=["Content-Type", "Authorization", "X-Device-Key", "X-Operator-Key"],
 )
 app.include_router(api_router)
 
