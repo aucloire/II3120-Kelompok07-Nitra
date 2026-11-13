@@ -1,0 +1,218 @@
+"""Persist monitoring readings while retaining original values and validation status."""
+
+import os
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import Device, Measurement, Pond, Reading, Threshold
+from app.schemas.monitoring import EXPECTED_UNITS, ParameterCode, ReadingCreate, SourceType
+
+# Engineering plausibility checks for malformed/outlier sensor values.
+# These are NOT safe aquaculture operating thresholds; those belong to `thresholds`.
+PLAUSIBLE_RANGES: dict[ParameterCode, tuple[Decimal, Decimal]] = {
+    ParameterCode.DO: (Decimal("0"), Decimal("40")),
+    ParameterCode.PH: (Decimal("0"), Decimal("14")),
+    ParameterCode.TEMPERATURE: (Decimal("-5"), Decimal("60")),
+    ParameterCode.SALINITY: (Decimal("0"), Decimal("70")),
+}
+MAX_FUTURE_SKEW = timedelta(minutes=5)
+
+
+def save_reading(db: Session, pond_id: str, payload: ReadingCreate) -> Reading:
+    """Persist one reading and its (possibly partial) set of measurements atomically."""
+    pond = db.get(Pond, pond_id)
+    if pond is None:
+        raise HTTPException(status_code=404, detail="Pond not found")
+    if not pond.is_active:
+        raise HTTPException(status_code=409, detail="Pond is inactive")
+
+    if payload.source_type is SourceType.IOT:
+        device = db.get(Device, payload.device_id)
+        if device is None or device.pond_id != pond_id:
+            raise HTTPException(status_code=422, detail="Unregistered device for this pond")
+        if not device.is_active:
+            raise HTTPException(status_code=409, detail="Device is inactive")
+
+    recorded_at_utc = payload.recorded_at.astimezone(timezone.utc)
+    timestamp_invalid = recorded_at_utc > datetime.now(timezone.utc) + MAX_FUTURE_SKEW
+    items: list[Measurement] = []
+    for measurement in payload.measurements:
+        min_value, max_value = PLAUSIBLE_RANGES[measurement.parameter_code]
+        reason = None
+        if timestamp_invalid:
+            reason = "recorded_at_too_far_in_future"
+        elif not (min_value <= measurement.value <= max_value):
+            reason = "outside_plausible_range"
+
+        items.append(
+            Measurement(
+                parameter_code=measurement.parameter_code.value,
+                value=measurement.value,
+                unit=measurement.unit,
+                validation_status="invalid" if reason else "valid",
+                validation_reason=reason,
+            )
+        )
+
+    batch_status = "invalid" if any(m.validation_status == "invalid" for m in items) else "valid"
+    reading = Reading(
+        pond_id=pond_id,
+        device_id=payload.device_id,
+        source_type=payload.source_type.value,
+        source_identifier=payload.source_identifier,
+        recorded_at=recorded_at_utc,
+        validation_status=batch_status,
+    )
+
+    try:
+        db.add(reading)
+        db.flush()  # Generate reading.id before assigning each measurement's FK.
+        for item in items:
+            item.reading_id = reading.id
+            db.add(item)
+        db.flush()
+        from app.services.alerts import process_actual_alerts
+
+        process_actual_alerts(db, reading, items)
+        db.commit()
+        db.refresh(reading)
+    except Exception:
+        db.rollback()
+        raise
+    return reading
+
+
+def _utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _require_pond(db: Session, pond_id: str) -> None:
+    if db.get(Pond, pond_id) is None:
+        raise HTTPException(status_code=404, detail="Pond not found")
+
+
+def list_ponds(db: Session) -> list[dict]:
+    ponds = db.scalars(select(Pond).where(Pond.is_active.is_(True)).order_by(Pond.id)).all()
+    return [
+        {"pondId": pond.id, "pondName": pond.name, "commodity": pond.commodity}
+        for pond in ponds
+    ]
+
+
+def get_latest_readings(db: Session, pond_id: str) -> dict:
+    _require_pond(db, pond_id)
+    rank = func.row_number().over(
+        partition_by=Measurement.parameter_code,
+        order_by=(Reading.recorded_at.desc(), Reading.received_at.desc(), Measurement.id.desc()),
+    ).label("rank")
+    ranked = (
+        select(
+            Measurement.parameter_code,
+            Measurement.value,
+            Measurement.unit,
+            Measurement.validation_status,
+            Reading.recorded_at,
+            Reading.source_type,
+            rank,
+        )
+        .join(Reading, Measurement.reading_id == Reading.id)
+        .where(Reading.pond_id == pond_id)
+        .subquery()
+    )
+    latest = {
+        row["parameter_code"]: row
+        for row in db.execute(select(ranked).where(ranked.c.rank == 1)).mappings()
+    }
+    thresholds = {
+        row.parameter_code: row
+        for row in db.scalars(select(Threshold).where(Threshold.pond_id == pond_id))
+    }
+    max_age_minutes = int(os.getenv("NITRA_READING_MAX_AGE_MINUTES", "60"))
+    if not 1 <= max_age_minutes <= 1440:
+        raise ValueError("NITRA_READING_MAX_AGE_MINUTES must be between 1 and 1440")
+    now = datetime.now(timezone.utc)
+    readings = []
+    for code, unit in EXPECTED_UNITS.items():
+        row = latest.get(code.value)
+        if row is None:
+            readings.append(
+                {
+                    "parameterCode": code,
+                    "value": None,
+                    "unit": unit,
+                    "recordedAt": None,
+                    "sourceType": None,
+                    "validationStatus": "unavailable",
+                    "freshnessStatus": "unavailable",
+                    "parameterStatus": "unavailable",
+                }
+            )
+            continue
+
+        recorded_at = _utc(row["recorded_at"])
+        fresh = now - timedelta(minutes=max_age_minutes) <= recorded_at <= now + MAX_FUTURE_SKEW
+        freshness_status = "fresh" if fresh else "stale"
+        parameter_status = "unavailable"
+        threshold = thresholds.get(code.value)
+        if row["validation_status"] == "valid" and fresh and threshold is not None:
+            outside = (threshold.min_value is not None and row["value"] < threshold.min_value) or (
+                threshold.max_value is not None and row["value"] > threshold.max_value
+            )
+            parameter_status = "warning" if outside else "normal"
+
+        readings.append(
+            {
+                "parameterCode": code,
+                "value": float(row["value"]),
+                "unit": row["unit"],
+                "recordedAt": recorded_at,
+                "sourceType": row["source_type"],
+                "validationStatus": row["validation_status"],
+                "freshnessStatus": freshness_status,
+                "parameterStatus": parameter_status,
+            }
+        )
+    return {"pondId": pond_id, "readings": readings}
+
+
+def get_reading_history(
+    db: Session,
+    pond_id: str,
+    start: datetime | None,
+    end: datetime | None,
+    parameter_code: ParameterCode | None,
+    limit: int,
+) -> dict:
+    _require_pond(db, pond_id)
+    query = select(Measurement, Reading).join(Reading, Measurement.reading_id == Reading.id)
+    query = query.where(Reading.pond_id == pond_id)
+    if start is not None:
+        query = query.where(Reading.recorded_at >= _utc(start))
+    if end is not None:
+        query = query.where(Reading.recorded_at <= _utc(end))
+    if parameter_code is not None:
+        query = query.where(Measurement.parameter_code == parameter_code.value)
+    query = query.order_by(
+        Reading.recorded_at.desc(), Reading.received_at.desc(), Measurement.id.desc()
+    ).limit(limit)
+    results = db.execute(query).all()
+    return {
+        "readings": [
+            {
+                "readingId": reading.id,
+                "parameterCode": measurement.parameter_code,
+                "value": float(measurement.value),
+                "unit": measurement.unit,
+                "recordedAt": _utc(reading.recorded_at),
+                "sourceType": reading.source_type,
+                "validationStatus": measurement.validation_status,
+            }
+            for measurement, reading in results
+        ]
+    }

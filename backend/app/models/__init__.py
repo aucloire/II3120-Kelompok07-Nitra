@@ -1,0 +1,8 @@
+"""Import ORM models so Alembic can discover all tables."""
+
+from app.models.actions import ActionEvent, TreatmentAction
+from app.models.alerts import Alert
+from app.models.context import PondContext
+from app.models.monitoring import Device, Measurement, Pond, Reading, Threshold
+
+__all__ = ["ActionEvent", "TreatmentAction", "Alert", "Pond", "PondContext", "Device", "Reading", "Measurement", "Threshold"]
