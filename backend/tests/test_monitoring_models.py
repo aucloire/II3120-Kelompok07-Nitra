@@ -21,11 +21,11 @@ def session():
     engine.dispose()
 
 
-def test_five_core_tables_are_registered():
+def test_core_tables_are_registered():
     engine = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(engine)
     assert set(inspect(engine).get_table_names()) == {
-        "ponds", "devices", "readings", "measurements", "thresholds"
+        "ponds", "devices", "readings", "measurements", "thresholds", "alerts"
     }
     engine.dispose()
 

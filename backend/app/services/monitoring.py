@@ -74,6 +74,10 @@ def save_reading(db: Session, pond_id: str, payload: ReadingCreate) -> Reading:
         for item in items:
             item.reading_id = reading.id
             db.add(item)
+        db.flush()
+        from app.services.alerts import process_actual_alerts
+
+        process_actual_alerts(db, reading, items)
         db.commit()
         db.refresh(reading)
     except Exception:
