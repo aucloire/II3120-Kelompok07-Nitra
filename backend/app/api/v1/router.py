@@ -1,5 +1,7 @@
 from fastapi import APIRouter
 
-# Reserved for the exact 18 business endpoints documented in D2 BAB 3.3.
-# Do not add alternative resource paths without an approved architecture decision.
+from app.api.v1.monitoring import router as monitoring_router
+
+# Public business paths follow the D2 BAB 3.3 contract; technical routes live in main.py.
 api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(monitoring_router)
