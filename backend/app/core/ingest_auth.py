@@ -40,3 +40,13 @@ def authorize_monitoring_read(
         raise HTTPException(status_code=503, detail="Operator authentication is not configured")
     if x_operator_key is None or not compare_digest(x_operator_key, configured):
         raise HTTPException(status_code=401, detail="Invalid operator credentials")
+
+
+def authorize_threshold_write(
+    x_manager_key: Annotated[str | None, Header(alias="X-Manager-Key")] = None,
+) -> None:
+    configured = os.getenv("NITRA_MANAGER_API_KEY")
+    if configured is None or len(configured) < 16:
+        raise HTTPException(status_code=503, detail="Manager authentication is not configured")
+    if x_manager_key is None or not compare_digest(x_manager_key, configured):
+        raise HTTPException(status_code=401, detail="Invalid manager credentials")
