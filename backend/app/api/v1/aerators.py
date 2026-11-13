@@ -1,0 +1,63 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Path
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_db
+from app.core.ingest_auth import authorize_monitoring_read, authorize_threshold_write
+from app.schemas.aerators import AeratorCommandCreate, AeratorStatus, CommandAccepted, CommandStatus
+from app.services.aerators import get_aerator_status, get_command_status, queue_aerator_command
+
+router = APIRouter(tags=["Aerator Control"])
+
+
+@router.post(
+    "/ponds/{pondId}/aerators/{aeratorId}/commands",
+    status_code=202,
+    response_model=CommandAccepted,
+    dependencies=[Depends(authorize_threshold_write)],
+)
+def send_aerator_command(
+    pondId: Annotated[str, Path(min_length=1, max_length=32)],
+    aeratorId: Annotated[str, Path(min_length=1, max_length=32)],
+    payload: AeratorCommandCreate,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[
+        str | None, Header(alias="Idempotency-Key", min_length=8, max_length=128)
+    ] = None,
+) -> dict:
+    command = queue_aerator_command(db, pondId, aeratorId, payload, idempotency_key)
+    return {
+        "commandId": command.id,
+        "aeratorId": command.aerator_id,
+        "targetState": command.target_state,
+        "commandStatus": command.command_status,
+        "createdAt": command.created_at,
+    }
+
+
+@router.get(
+    "/ponds/{pondId}/aerators/{aeratorId}/status",
+    response_model=AeratorStatus,
+    dependencies=[Depends(authorize_monitoring_read)],
+)
+def read_aerator_status(
+    pondId: Annotated[str, Path(min_length=1, max_length=32)],
+    aeratorId: Annotated[str, Path(min_length=1, max_length=32)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    return get_aerator_status(db, pondId, aeratorId)
+
+
+@router.get(
+    "/ponds/{pondId}/aerators/{aeratorId}/commands/{commandId}",
+    response_model=CommandStatus,
+    dependencies=[Depends(authorize_monitoring_read)],
+)
+def read_command_status(
+    pondId: Annotated[str, Path(min_length=1, max_length=32)],
+    aeratorId: Annotated[str, Path(min_length=1, max_length=32)],
+    commandId: Annotated[str, Path(min_length=1, max_length=36)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    return get_command_status(db, pondId, aeratorId, commandId)

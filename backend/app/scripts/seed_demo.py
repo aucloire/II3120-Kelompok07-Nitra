@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import app_env
 from app.db import get_sessionmaker
-from app.models import Device, Pond
+from app.models import Aerator, Device, Pond
 
 
 def seed_demo(db: Session) -> None:
@@ -19,6 +19,12 @@ def seed_demo(db: Session) -> None:
     elif device.pond_id != "P001":
         raise ValueError("SEN-001 exists but belongs to another pond; seed stopped")
 
+    aerator = db.get(Aerator, "AER-001")
+    if aerator is None:
+        db.add(Aerator(id="AER-001", pond_id="P001", name="Aerator Demo (unconnected)"))
+    elif aerator.pond_id != "P001":
+        raise ValueError("AER-001 exists but belongs to another pond; seed stopped")
+
     db.commit()
 
 
@@ -31,7 +37,7 @@ def main() -> None:
         except Exception:
             db.rollback()
             raise
-    print("Demo seed ready: pond P001, device SEN-001 (no sensor readings created).")
+    print("Demo seed ready: pond P001, device SEN-001, aerator AER-001 (unconnected).")
 
 
 if __name__ == "__main__":

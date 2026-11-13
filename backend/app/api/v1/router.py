@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.actions import router as actions_router
+from app.api.v1.aerators import router as aerators_router
 from app.api.v1.alerts import router as alerts_router
 from app.api.v1.devices import router as devices_router
 from app.api.v1.monitoring import router as monitoring_router
@@ -18,3 +19,4 @@ api_router.include_router(devices_router)
 api_router.include_router(pond_context_router)
 
 api_router.include_router(predictions_router)
+api_router.include_router(aerators_router)
