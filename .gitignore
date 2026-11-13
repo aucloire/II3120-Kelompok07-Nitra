@@ -158,6 +158,8 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+.env.*
+!.env.example
 
 # Spyder project settings
 .spyderproject
@@ -218,3 +220,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# project needs
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.sqlite3
+ai/data/**
+!ai/data/.gitkeep
+ai/artifacts/**
+!ai/artifacts/.gitkeep
+docs/evidence/**
+!docs/evidence/.gitkeep

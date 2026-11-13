@@ -1,0 +1,12 @@
+.git
+.env
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+ai/data/*
+ai/artifacts/*
+!ai/data/.gitkeep
+!ai/artifacts/.gitkeep
+docs/evidence/*
+!docs/evidence/.gitkeep
