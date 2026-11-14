@@ -50,7 +50,10 @@ def get_thresholds(db: Session, pond_id: str) -> dict:
     return _response(pond_id, rows)
 
 
-def patch_thresholds(db: Session, pond_id: str, payload: ThresholdPatchRequest) -> dict:
+def patch_thresholds(
+    db: Session, pond_id: str, payload: ThresholdPatchRequest,
+    actor_user_id: str | None = None,
+) -> dict:
     pond = _require_pond(db, pond_id)
     if not pond.is_active:
         raise HTTPException(status_code=409, detail="Pond is inactive")
@@ -97,6 +100,7 @@ def patch_thresholds(db: Session, pond_id: str, payload: ThresholdPatchRequest) 
         row.max_value = max_value
         row.unit = EXPECTED_UNITS[code]
         row.updated_at = updated_at
+        row.updated_by_id = actor_user_id
         changed_rows.append(row)
     try:
         db.commit()
@@ -105,4 +109,4 @@ def patch_thresholds(db: Session, pond_id: str, payload: ThresholdPatchRequest) 
         raise HTTPException(status_code=409, detail="Conflicting threshold update") from exc
     for row in changed_rows:
         db.refresh(row)
-    return {**_response(pond_id, changed_rows), "updatedBy": None}
+    return {**_response(pond_id, changed_rows), "updatedBy": actor_user_id}

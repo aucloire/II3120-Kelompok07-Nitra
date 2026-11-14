@@ -66,7 +66,8 @@ class ActionChanged(BaseModel):
 class ActionEventResponse(BaseModel):
     eventType: Literal["created", "updated"]
     status: ActionStatus
-    actorRole: Literal["manager_key", "operator_key"]
+    actorRole: Literal["manager_key", "operator_key", "manager", "operator"]
+    actorUserId: str | None = None
     notes: str | None
     createdAt: datetime
 

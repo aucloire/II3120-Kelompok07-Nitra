@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
 from app.core.ingest_auth import authorize_monitoring_read, authorize_threshold_write
+from app.core.security import Principal
 from app.schemas.thresholds import (
     ThresholdPatchRequest,
     ThresholdPatchResponse,
@@ -30,11 +31,11 @@ def read_thresholds(
 @router.patch(
     "/ponds/{pondId}/thresholds",
     response_model=ThresholdPatchResponse,
-    dependencies=[Depends(authorize_threshold_write)],
 )
 def update_thresholds(
     pondId: Annotated[str, Path(min_length=1, max_length=32)],
     payload: ThresholdPatchRequest,
     db: Annotated[Session, Depends(get_db)],
+    actor: Annotated[Principal, Depends(authorize_threshold_write)],
 ) -> dict:
-    return patch_thresholds(db, pondId, payload)
+    return patch_thresholds(db, pondId, payload, actor.actor_user_id)
