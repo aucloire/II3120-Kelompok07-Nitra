@@ -1,7 +1,20 @@
-# D3 test evidence rules
+# Aturan evidence pengujian D3
 
-Write for each test: case ID, requirement, precondition, input, steps, expected result, observed result, status, date, proof location, tester.
+Setiap skenario perlu mencatat: ID, requirement, prasyarat, input, langkah, hasil yang diharapkan, hasil aktual, status, tanggal, penguji, dan lokasi bukti.
 
-Initial scaffold smoke checks: `/health`, `/ready`, React page, and CI. These are infrastructure-only, **not** completion of business requirements.
+## Tahap backend
 
-Data quality tests must cover invalid/unavailable/stale readings; prediction evaluation uses time split and MAE/RMSE per parameter; remote aerator tests cover authorization, queued/acknowledged vs executed, timeout and duplicates.
+- Tes otomatis untuk unit, API, autentikasi, dan alur acceptance ada di `backend/tests/`.
+- Uji acceptance cepat menggunakan SQLite terisolasi; penerimaan PostgreSQL menggunakan database sementara `nitra_acceptance_...` melalui `python -m app.scripts.run_acceptance`.
+- `AC-07` memverifikasi 18 method/path bisnis D2 lewat OpenAPI. Kode pemeriksaan tidak boleh mengasumsikan setiap elemen `app.routes` memiliki `.path`.
+- Simpan keluaran terminal dan bukti relevan pada `docs/evidence/`, dengan tanggal dan lingkungan eksekusi. Kelulusan di laptop dan di GitHub Actions adalah dua bukti berbeda.
+
+## Tahap integrasi berikutnya
+
+- Data invalid, hilang, dan stale harus tetap ditangani sebagai unavailable, bukan aman secara otomatis.
+- Model AI wajib dievaluasi dengan split waktu, MAE/RMSE per parameter, horizon, dan baseline.
+- IoT harus membedakan data sensor aktual dan simulasi.
+- Aerator harus membedakan `queued`, acknowledgement controller, `executed`, dan tingkat kepastian kondisi fisik; belum ada bukti eksekusi fisik pada baseline backend.
+- Dashboard dan pengujian end-to-end nyata baru dapat diklaim lulus setelah integrasi komponen terkait.
+
+Matriks skenario: [`acceptance-test-plan.md`](acceptance-test-plan.md).

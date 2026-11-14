@@ -16,14 +16,14 @@ Memverifikasi integrasi REST API BAB 3.3 Deliverable 2 berdasarkan skenario oper
 
 | ID | Requirement D2 | Skenario dan input | Hasil yang diharapkan | Hasil aktual | Status | Bukti |
 |---|---|---|---|---|---|
-| AC-01 | TR-N08, TR-F01 | Login manager/operator, akses tanpa token, pembatasan role | 200 dengan Bearer valid, 401 tanpa token, 403 jika operator melakukan aksi manager | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-02 | TR-F01–TR-F04, TR-F07, TR-N05 | DO 3,2 pada threshold minimal 4,0; lanjut DO 5,1 | Alert aktual aktif, rekomendasi recheck/evaluate_aeration, lalu alert resolved | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-03 | TR-F08, TR-F12 (parsial), TR-N09 (parsial) | Buat tugas, update operator, command ON manager, recheck DO 5,0 | Audit tindakan, evaluasi improved, command queued/idempotent, fisik belum diverifikasi | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-04 | TR-N01, TR-N05, TR-N07 | DO tidak masuk akal; pH stale; parameter lainnya hilang | Status unavailable; tidak mengirim alert aktual palsu | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-05 | TR-F06, TR-N07 | Belum ada model/hasil prediksi untuk empat parameter | GET 200 dengan tiap predictionStatus unavailable, tanpa angka fiktif | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-06 | TR-F09, TR-F11, TR-N03 | Data simulation vs iot; laporan manual aerator | Source terpisah; status controller unknown; data perangkat hanya dari iot | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-07 | Kontrak BAB 3.3 | Inspeksi path/method router | Tepat 18 endpoint bisnis D2; endpoint auth tambahan tetap terpisah | Belum diuji di lokal | Belum diuji | Belum ada |
-| AC-08 | Pengamanan pelaksanaan uji | Target database di luar lingkungan development Docker | Runner menolak target yang tidak aman tanpa mengubah database | Belum diuji di lokal | Belum diuji | Belum ada |
+| AC-01 | TR-N08, TR-F01 | Login manager/operator, akses tanpa token, pembatasan role | 200 dengan Bearer valid, 401 tanpa token, 403 jika operator melakukan aksi manager | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-02 | TR-F01–TR-F04, TR-F07, TR-N05 | DO 3,2 pada threshold minimal 4,0; lanjut DO 5,1 | Alert aktual aktif, rekomendasi recheck/evaluate_aeration, lalu alert resolved | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-03 | TR-F08, TR-F12 (parsial), TR-N09 (parsial) | Buat tugas, update operator, command ON manager, recheck DO 5,0 | Audit tindakan, evaluasi improved, command queued/idempotent, fisik belum diverifikasi | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-04 | TR-N01, TR-N05, TR-N07 | DO tidak masuk akal; pH stale; parameter lainnya hilang | Status unavailable; tidak mengirim alert aktual palsu | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-05 | TR-F06, TR-N07 | Belum ada model/hasil prediksi untuk empat parameter | GET 200 dengan tiap predictionStatus unavailable, tanpa angka fiktif | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-06 | TR-F09, TR-F11, TR-N03 | Data simulation vs iot; laporan manual aerator | Source terpisah; status controller unknown; data perangkat hanya dari iot | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-07 | Kontrak BAB 3.3 | Inspeksi path/method melalui OpenAPI | Tepat 18 endpoint bisnis D2; endpoint auth tambahan tetap terpisah | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+| AC-08 | Pengamanan pelaksanaan uji | Target database di luar lingkungan development Docker | Runner menolak target yang tidak aman tanpa mengubah database | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
 
 Nilai DO/threshold dan konteks pada pengujian ini adalah **ilustrasi teknis**, bukan rekomendasi biologis umum.
 
@@ -45,9 +45,15 @@ Pemeriksaan seluruh backend:
 
 ```powershell
 docker compose exec backend pytest -q
- docker compose exec backend ruff check app tests
- docker compose exec backend alembic current
+docker compose exec backend ruff check app tests
+docker compose exec backend alembic current
 ```
+
+## Status verifikasi terkini
+
+Pengembang telah melaporkan bahwa keseluruhan tes backend lulus pada lingkungan Docker lokal setelah koreksi AC-07. **Log terminal, tanggal lengkap eksekusi, commit hash, dan hasil runner PostgreSQL perlu dilampirkan** sebelum matriks di atas ditandai lulus sebagai bukti formal D3. Status tabel mencerminkan laporan kelulusan pytest lokal dari pengembang, **bukan** verifikasi independen atau bukti bahwa runner PostgreSQL/CI sudah lulus.
+
+GitHub Actions menjalankan unit/API test, linting, serta pengujian migration/acceptance pada PostgreSQL sementara. Status workflow harus dilihat pada tab Actions setelah patch CI diterapkan dan didorong ke branch terkait; adanya YAML saja tidak membuktikan workflow lulus.
 
 ## Dokumentasi hasil D3
 

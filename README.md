@@ -283,20 +283,27 @@ Copy-Item .env.example .env
 Isi awal `.env`:
 
 ```dotenv
+FRONTEND_PORT=5174
+BACKEND_PORT=8002
+DB_PORT=5434
+
 POSTGRES_DB=nitra
 POSTGRES_USER=nitra
 POSTGRES_PASSWORD=change_this_local_only
 
-DATABASE_URL=postgresql+psycopg://nitra:change_this_local_only@localhost:5433/nitra
+DATABASE_URL=postgresql+psycopg://nitra:change_this_local_only@localhost:5434/nitra
 
 APP_ENV=development
 LOG_LEVEL=INFO
-VITE_API_BASE_URL=http://localhost:8000/api/v1
+VITE_API_BASE_URL=http://localhost:8002/api/v1
+NITRA_JWT_SECRET=<isi_dengan_secret_acak_minimum_32_byte>
+NITRA_JWT_TTL_MINUTES=60
+NITRA_CORS_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
 ```
 
-Gunakan password lokal yang berbeda dari nilai contoh. File `.env` tidak boleh dimasukkan ke Git.
+Gunakan password lokal berbeda dari nilai contoh; isi `NITRA_JWT_SECRET` dengan nilai acak yang kuat, bukan placeholder. Buat akun manager/operator sesuai [`docs/security.md`](docs/security.md). File `.env` tidak boleh dimasukkan ke Git.
 
-Dalam Docker Compose, backend memperoleh alamat database internal dengan hostname `db` dan port `5432`. Alamat `localhost:5433` digunakan oleh aplikasi atau database client yang berjalan langsung di komputer host.
+Dalam Docker Compose, backend memperoleh alamat database internal dengan hostname `db` dan port `5432`. Alamat `localhost:5434` digunakan oleh aplikasi atau database client yang berjalan langsung di komputer host.
 
 ### 8.4 Menjalankan Aplikasi
 
@@ -315,11 +322,11 @@ Akses development:
 | Komponen | URL |
 |---|---|
 | Frontend | http://localhost:5174 |
-| Backend API | http://localhost:8000 |
-| Swagger UI | http://localhost:8000/docs |
-| Health check | http://localhost:8000/health |
-| Readiness check | http://localhost:8000/ready |
-| PostgreSQL dari host | localhost:5433 |
+| Backend API | http://localhost:8002 |
+| Swagger UI | http://localhost:8002/docs |
+| Health check | http://localhost:8002/health |
+| Readiness check | http://localhost:8002/ready |
+| PostgreSQL dari host | localhost:5434 |
 
 Konfigurasi port di atas mengasumsikan port host frontend sudah disesuaikan menjadi `5174:5173` dan origin `5174` telah diizinkan oleh CORS backend.
 
@@ -374,7 +381,7 @@ Prinsip pengelolaan skema:
 3. Perubahan migration ditinjau sebelum diterapkan secara bersama.
 4. Data contoh dan fixture tidak dianggap sebagai data produksi atau bukti hasil eksperimen.
 
-**Status saat ini:** konfigurasi Alembic tersedia, tetapi migration awal untuk entitas bisnis Nitrá belum difinalisasi. Jangan mengasumsikan tabel bisnis sudah terbentuk.
+**Status setelah M3D:** migration Alembic untuk model bisnis, prediksi, aerator, dan akun pengguna tersedia. Jalankan `docker compose exec backend alembic upgrade head` pada database development masing-masing.
 
 ### 9.4 Database untuk Collaborator
 
@@ -411,9 +418,9 @@ Daftar endpoint berdasarkan rancangan Deliverable 2:
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/status` | Status aerator |
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/commands/{commandId}` | Status perintah aerator |
 
-**Status implementasi:** tabel tersebut adalah kontrak target dari Deliverable 2, bukan daftar endpoint yang sudah selesai diimplementasikan.
+**Status implementasi M3D:** 18 endpoint bisnis di atas sudah diimplementasikan. Autentikasi pengguna menggunakan `POST /api/v1/auth/login` dan `GET /api/v1/auth/me` di luar 18 endpoint bisnis. Prediksi belum didukung model terlatih; command aerator belum dikonfirmasi controller fisik.
 
-Endpoint teknis `/health` dan `/ready` disediakan pada foundation untuk pemeriksaan aplikasi dan koneksi database.
+Endpoint teknis `/health` dan `/ready` disediakan untuk pemeriksaan aplikasi dan koneksi database. Lihat [`docs/security.md`](docs/security.md) untuk konfigurasi akun dan JWT.
 
 ### 10.1 Konvensi Data
 
@@ -527,13 +534,13 @@ Pengujian prototipe dilakukan pada beberapa tingkat:
 Health check backend:
 
 ```bash
-curl http://localhost:8000/health
+curl http://localhost:8002/health
 ```
 
 Pemeriksaan koneksi database:
 
 ```bash
-curl http://localhost:8000/ready
+curl http://localhost:8002/ready
 ```
 
 Menjalankan pengujian Python:
@@ -633,20 +640,21 @@ Rekomendasi AI dan sistem peringatan tidak menggantikan pemeriksaan manusia atau
 | Komponen | Status |
 |---|---|
 | Struktur repository | Disiapkan |
-| Docker Compose development | Disiapkan; verifikasi lokal berlangsung |
-| FastAPI skeleton | Disiapkan |
-| Endpoint health dan readiness | Diimplementasikan pada skeleton |
+| Docker Compose development | Digunakan dan diuji lokal |
+| FastAPI | Implementasi endpoint bisnis M3D |
+| Endpoint health dan readiness | Diimplementasikan |
 | PostgreSQL container | Dikonfigurasi |
 | Alembic foundation | Disiapkan |
-| Model data bisnis dan migration awal | Belum diselesaikan |
-| 18 endpoint bisnis D2 | Belum diimplementasikan |
+| Model data bisnis dan migration awal | Tersedia melalui Alembic |
+| 18 endpoint bisnis D2 | 18/18 diimplementasikan; tes backend dilaporkan lulus lokal |
 | Dashboard operasional | Belum diimplementasikan |
 | IoT terintegrasi | Belum diverifikasi |
 | Dataset AI final | Belum ditetapkan |
 | Training dan evaluasi AI | Belum dilaksanakan |
-| Pengujian end-to-end | Belum dilaksanakan |
+| Acceptance backend | Tes otomatis tersedia; bukti lokal/CI perlu diarsipkan |
+| Pengujian end-to-end AI/IoT/UI | Belum dilaksanakan |
 
-Status di atas merepresentasikan tahap foundation. Status pengembangan selanjutnya diperbarui berdasarkan implementasi dan hasil uji yang benar-benar tersedia.
+Status ini adalah baseline M3D sebelum integrasi AI, IoT, dan dashboard. Keberadaan endpoint tidak membuktikan AI telah menghasilkan prediksi atau aerator berhasil dieksekusi secara fisik. Rincian uji: [`docs/test-cases/acceptance-test-plan.md`](docs/test-cases/acceptance-test-plan.md).
 
 ## 18. Keterbatasan Prototipe
 
