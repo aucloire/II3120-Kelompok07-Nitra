@@ -1,4 +1,4 @@
-# IoT options for D3
+# Opsi Integrasi IoT Nitrá
 
 - Python local HTTP simulator: fastest backend contract testing; does **not** prove ESP32 firmware or hardware.
 - Wokwi ESP32 simulator: can execute ESP32 firmware, emulate pins/sensors, send HTTP requests. Virtual reading `sourceType=simulation`, not actual.

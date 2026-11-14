@@ -4,7 +4,7 @@
 
 **Tugas Besar II3120 — Layanan Sistem dan Teknologi Informasi**  
 **Kelompok 07 — Institut Teknologi Bandung**  
-**Deliverable 3: Prototype and Testing | 2026** <br>
+**Nitrá — Prototype and Testing | 2026** <br>
 **Anggota Kelompok:**
 | Nama Lengkap | NIM | Peran |
 | :--- | :---: | ---: |
@@ -25,7 +25,7 @@ Sistem ini dirancang untuk mengakuisisi, menyimpan, memvalidasi, memantau, dan m
 
 Nitrá menerapkan prinsip *human-in-the-loop*, yaitu keputusan operasional tetap berada pada pengguna yang berwenang. Prediksi dan rekomendasi merupakan informasi pendukung pengambilan keputusan, bukan dasar untuk mengaktifkan peralatan tambak secara otomatis.
 
-Repository ini digunakan untuk mengembangkan dan menguji prototipe Nitrá sebagai bagian dari Deliverable 3 mata kuliah II3120. Implementasi mengacu pada model proses bisnis, spesifikasi layanan SOAML, kontrak REST API, dan ruang lingkup prototipe yang telah dirumuskan pada Deliverable 2.
+Repository ini digunakan untuk mengembangkan dan menguji prototipe Nitrá pada mata kuliah II3120. Implementasi mengacu pada model proses bisnis, spesifikasi layanan SOAML, kontrak REST API, dan ruang lingkup prototipe yang telah dirumuskan pada Deliverable 2.
 
 **Kata kunci:** Internet of Things, Artificial Intelligence, aquaculture, water quality monitoring, forecasting, REST API, service-oriented architecture.
 
@@ -381,7 +381,7 @@ Prinsip pengelolaan skema:
 3. Perubahan migration ditinjau sebelum diterapkan secara bersama.
 4. Data contoh dan fixture tidak dianggap sebagai data produksi atau bukti hasil eksperimen.
 
-**Status setelah M3D:** migration Alembic untuk model bisnis, prediksi, aerator, dan akun pengguna tersedia. Jalankan `docker compose exec backend alembic upgrade head` pada database development masing-masing.
+**Status migration backend:** migration Alembic untuk model bisnis, prediksi, aerator, dan akun pengguna tersedia. Jalankan `docker compose exec backend alembic upgrade head` pada database development masing-masing.
 
 ### 9.4 Database untuk Collaborator
 
@@ -418,7 +418,7 @@ Daftar endpoint berdasarkan rancangan Deliverable 2:
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/status` | Status aerator |
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/commands/{commandId}` | Status perintah aerator |
 
-**Status implementasi M3D:** 18 endpoint bisnis di atas sudah diimplementasikan. Autentikasi pengguna menggunakan `POST /api/v1/auth/login` dan `GET /api/v1/auth/me` di luar 18 endpoint bisnis. Prediksi belum didukung model terlatih; command aerator belum dikonfirmasi controller fisik.
+**Status implementasi API:** 18 endpoint bisnis di atas sudah diimplementasikan. Autentikasi pengguna menggunakan `POST /api/v1/auth/login` dan `GET /api/v1/auth/me` di luar 18 endpoint bisnis. Prediksi belum didukung model terlatih; command aerator belum dikonfirmasi controller fisik.
 
 Endpoint teknis `/health` dan `/ready` disediakan untuk pemeriksaan aplikasi dan koneksi database. Lihat [`docs/security.md`](docs/security.md) untuk konfigurasi akun dan JWT.
 
@@ -641,7 +641,7 @@ Rekomendasi AI dan sistem peringatan tidak menggantikan pemeriksaan manusia atau
 |---|---|
 | Struktur repository | Disiapkan |
 | Docker Compose development | Digunakan dan diuji lokal |
-| FastAPI | Implementasi endpoint bisnis M3D |
+| FastAPI | Implementasi endpoint bisnis Nitrá |
 | Endpoint health dan readiness | Diimplementasikan |
 | PostgreSQL container | Dikonfigurasi |
 | Alembic foundation | Disiapkan |
@@ -654,7 +654,7 @@ Rekomendasi AI dan sistem peringatan tidak menggantikan pemeriksaan manusia atau
 | Acceptance backend | Tes otomatis tersedia; bukti lokal/CI perlu diarsipkan |
 | Pengujian end-to-end AI/IoT/UI | Belum dilaksanakan |
 
-Status ini adalah baseline M3D sebelum integrasi AI, IoT, dan dashboard. Keberadaan endpoint tidak membuktikan AI telah menghasilkan prediksi atau aerator berhasil dieksekusi secara fisik. Rincian uji: [`docs/test-cases/acceptance-test-plan.md`](docs/test-cases/acceptance-test-plan.md).
+Status ini menggambarkan implementasi backend sebelum integrasi AI, IoT, dan dashboard. Keberadaan endpoint tidak membuktikan AI telah menghasilkan prediksi atau aerator berhasil dieksekusi secara fisik. Rincian uji: [`docs/test-cases/acceptance-test-plan.md`](docs/test-cases/acceptance-test-plan.md).
 
 ## 18. Keterbatasan Prototipe
 

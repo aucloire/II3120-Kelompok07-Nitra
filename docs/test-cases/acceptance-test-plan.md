@@ -51,11 +51,11 @@ docker compose exec backend alembic current
 
 ## Status verifikasi terkini
 
-Pengembang telah melaporkan bahwa keseluruhan tes backend lulus pada lingkungan Docker lokal setelah koreksi AC-07. **Log terminal, tanggal lengkap eksekusi, commit hash, dan hasil runner PostgreSQL perlu dilampirkan** sebelum matriks di atas ditandai lulus sebagai bukti formal D3. Status tabel mencerminkan laporan kelulusan pytest lokal dari pengembang, **bukan** verifikasi independen atau bukti bahwa runner PostgreSQL/CI sudah lulus.
+Pengembang telah melaporkan bahwa keseluruhan tes backend lulus pada lingkungan Docker lokal setelah koreksi AC-07. **Log terminal, tanggal lengkap eksekusi, commit hash, dan hasil runner PostgreSQL perlu dilampirkan** sebelum matriks di atas ditandai lulus sebagai bukti pengujian Nitrá. Status tabel mencerminkan laporan kelulusan pytest lokal dari pengembang, **bukan** verifikasi independen atau bukti bahwa runner PostgreSQL/CI sudah lulus.
 
 GitHub Actions menjalankan unit/API test, linting, serta pengujian migration/acceptance pada PostgreSQL sementara. Status workflow harus dilihat pada tab Actions setelah patch CI diterapkan dan didorong ke branch terkait; adanya YAML saja tidak membuktikan workflow lulus.
 
-## Dokumentasi hasil D3
+## Dokumentasi hasil pengujian
 
 Isi kolom **Hasil aktual** dan **Status** setelah pengujian di laptop selesai. Simpan keluaran terminal, screenshot respons di Swagger, atau log hasil acceptance ke `docs/evidence/` sebagai bukti. Jangan memakai hasil tes SQLite untuk mengklaim konektivitas PostgreSQL, AI lapangan, atau keberhasilan aktivasi aerator fisik.
 

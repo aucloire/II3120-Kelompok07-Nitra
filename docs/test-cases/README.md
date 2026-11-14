@@ -1,4 +1,4 @@
-# Aturan evidence pengujian D3
+# Aturan Bukti Pengujian Nitrá
 
 Setiap skenario perlu mencatat: ID, requirement, prasyarat, input, langkah, hasil yang diharapkan, hasil aktual, status, tanggal, penguji, dan lokasi bukti.
 

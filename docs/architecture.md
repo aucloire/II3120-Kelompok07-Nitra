@@ -1,4 +1,4 @@
-# Nitrá D3 — Architectural baseline
+# Arsitektur Nitrá
 
 **Sumber perancangan**: Deliverable 2 final, terutama BAB 3.1–3.4. Implementasi ini tidak menggantikan BPMN, SOAML, atau kontrak D2.
 
@@ -12,7 +12,7 @@
 - Penilaian aktual dan peringatan tetap dapat berfungsi saat model AI tidak tersedia. Readiness dan freshness prediksi ditangani per parameter.
 - Tidak ada keputusan otomatis untuk menyalakan aerator. `202 Accepted` hanya berarti command diantrekan, bukan motor menyala atau keadaan fisik diverifikasi.
 
-## Status implementasi setelah M3D
+## Status implementasi backend
 
 | Komponen | Status | Batasan |
 |---|---|---|
@@ -22,6 +22,6 @@
 | Aerator command, status, audit | Terimplementasi | Perintah `queued`/`expired`; konfirmasi controller fisik belum tersedia |
 | Login, JWT, role manager/operator, audit | Terimplementasi untuk prototipe | Rate limiting, token revocation, TLS publik, dan izin per kolam belum tersedia |
 | Unit/API/acceptance tests | Tersedia | Uji AI nyata, perangkat, UI, dan lapangan belum tercakup |
-| Integrasi AI, IoT, dashboard | Belum terverifikasi end-to-end | Milestone setelah baseline backend |
+| Integrasi AI, IoT, dashboard | Belum terverifikasi end-to-end | Tahap integrasi AI, IoT, dan dashboard berikutnya |
 
 Rincian keamanan: [`security.md`](security.md). Rencana pengujian: [`test-cases/acceptance-test-plan.md`](test-cases/acceptance-test-plan.md). API D2: [`api-contract/README.md`](api-contract/README.md).

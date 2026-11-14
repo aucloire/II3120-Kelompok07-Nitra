@@ -4,7 +4,7 @@
 
 ## Status implementasi
 
-- Seluruh **18 endpoint bisnis** `/api/v1/ponds...` sudah terdaftar pada backend M3D.
+- Seluruh **18 endpoint bisnis** `/api/v1/ponds...` sudah terdaftar pada backend Nitrá.
 - Dua endpoint tambahan `/api/v1/auth/login` dan `/api/v1/auth/me` digunakan untuk autentikasi, bukan bagian dari 18 endpoint bisnis D2.
 - `/health` dan `/ready` adalah endpoint teknis.
 - Dokumentasi OpenAPI otomatis tersedia pada `/openapi.json` dan Swagger `/docs` saat `APP_ENV=development`. Gunakan keduanya untuk melihat skema aktual; bandingkan dengan D2 bila ada perubahan.
