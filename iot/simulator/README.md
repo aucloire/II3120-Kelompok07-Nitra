@@ -60,3 +60,11 @@ python -m iot.simulator.send_readings --help
 ```
 
 Tes memakai `httpx.MockTransport`, sehingga tidak mengirim data ke backend. Folder `iot/esp32` tetap terpisah hingga perangkat dan sensor sungguhan tersedia.
+
+## Audit pembacaan tersimpan
+
+Setelah mengirim simulasi, jalankan `python -m iot.telemetry_preflight`
+untuk memeriksa histori melalui Bearer operator. Petunjuk login, contoh perintah,
+dan keterbatasan provenance ada di [`../README.md`](../README.md).
+Tiga POST sintetis berjarak dua detik tidak memenuhi cadence lima menit;
+status `unavailable` dalam kondisi itu adalah hasil pengamanan yang benar.

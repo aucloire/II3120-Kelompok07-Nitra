@@ -19,3 +19,72 @@ Ikuti [`simulator/README.md`](simulator/README.md) untuk menyetel kredensial sec
 **Kontrak:** `POST /api/v1/ponds/{pondId}/readings`, `X-Device-Key`, `recordedAt` dengan offset timezone, unit per parameter (`DO=mg/L`, `PH=null`, `TEMPERATURE=°C`, `SALINITY=ppt`). Respons HTTP `201` tidak otomatis berarti pembacaan valid: periksa `validationStatus`. Endpoint monitoring dapat dibaca dengan Bearer operator/manager, bukan kunci simulator.
 
 Untuk ESP32 fisik, lihat [`esp32/README.md`](esp32/README.md). Kontrak integrasi antarmodul ada di [`../docs/integration-contracts.md`](../docs/integration-contracts.md). Tidak ada prediksi AI maupun kontrol aerator otomatis dalam simulator ini.
+
+## Telemetry quality preflight (read-only)
+
+Setelah simulator mengirim pembacaan ke backend, jalankan preflight untuk mengaudit
+**riwayat yang benar-benar tersimpan**, bukan hanya respons POST. Pemeriksaan ini
+membaca endpoint `GET /api/v1/ponds/{pondId}/readings` per parameter, memakai
+Bearer token operator/manager. `X-Device-Key` **tidak** dapat membaca histori.
+Tidak ada panggilan POST, pelatihan model, atau prediksi yang disimpan.
+
+Buat token login dari kredensial lokal secara interaktif, tanpa memasukkan password
+atau Bearer token ke argumen CLI:
+
+```powershell
+$username = Read-Host 'Username operator/manager'
+$securePassword = Read-Host 'Password' -AsSecureString
+$password = [System.Net.NetworkCredential]::new('', $securePassword).Password
+$body = @{username = $username; password = $password} | ConvertTo-Json
+$env:NITRA_MONITORING_TOKEN = (Invoke-RestMethod `
+  -Uri 'http://localhost:8002/api/v1/auth/login' `
+  -Method Post -ContentType 'application/json' -Body $body).accessToken
+Remove-Variable password, body, securePassword
+```
+
+Audit DO dengan interval sensor yang **benar-benar digunakan** (5 menit pada contoh
+ini) setelah terkumpul cukup riwayat; tiga pembacaan simulator berjarak dua detik
+**tidak cukup** untuk lolos pemeriksaan:
+
+```powershell
+python -m iot.telemetry_preflight `
+  --pond-id P001 `
+  --parameter DO `
+  --interval-minutes 5 `
+  --output ai/artifacts/forecasting/iot-preflight-do.json
+
+# Jika perangkat memang mengirim per jam:
+python -m iot.telemetry_preflight --pond-id P001 --parameter ALL `
+  --interval-minutes 60 --max-age-minutes 75 `
+  --output ai/artifacts/forecasting/iot-preflight-hourly.json
+
+Remove-Item Env:NITRA_MONITORING_TOKEN
+```
+
+`--parameter ALL` memeriksa DO, pH, temperatur, dan salinitas secara terpisah;
+`--interval-minutes` mendukung 5 atau 60 dan toleransi default ±60 detik.
+Preflight memakai maksimal 100 pembacaan terbaru **per parameter** (batas API),
+memerlukan enam pembacaan berurutan dan konteks hingga tiga jam (atau lebih untuk
+cadence hourly). Tidak ada interpolasi atau pengisian gap.
+
+`inputStatus=unavailable` untuk input hilang, stale, invalid, duplikat, salah
+unit, atau cadence yang tidak konsisten. `inputStatus=degraded` untuk indikasi
+flatline/spike, konteks kurang lengkap, simulasi/manual, atau provenance tidak
+terverifikasi. Batas spike/range adalah **heuristik rekayasa**, bukan batas aman
+biologis. Unit pada payload hanya diverifikasi cocok dengan kontrak API, **bukan**
+bukti kalibrasi fisik sensor.
+
+**Batasan kontrak saat ini:** histori monitoring belum menyediakan `deviceId` /
+`sourceIdentifier` per pembacaan. Bahkan `sourceType=iot` belum cukup untuk
+membuktikan satu perangkat dan riwayat kalibrasi yang sama. Karena itu output
+sementara tidak dapat mencapai approval operasional: `sourceIdentityVerified=false`,
+`deploymentEligible=false`, dan `predictionStatus=unavailable` **selalu**.
+Model Random Forest Montería masih research-only dan belum kompatibel untuk
+inferensi live lima menit. Laporan JSON lokal di `ai/artifacts/` diabaikan Git.
+
+Tes offline tanpa backend atau kredensial:
+
+```powershell
+python -m unittest discover -s iot/simulator/tests -v
+python -m unittest discover -s iot/tests -v
+```
