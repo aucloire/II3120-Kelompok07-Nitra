@@ -18,6 +18,8 @@ import sklearn
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
+from ai.forecasting.features import FEATURE_COUNT, HISTORY_POINTS, feature_vector, from_epoch
+
 PARAMETERS = ("DO", "PH", "TEMPERATURE")
 PLAUSIBLE_RANGES = {"DO": (0, 40), "PH": (0, 14), "TEMPERATURE": (-5, 60)}
 KAGGLE_COLUMNS = {
@@ -115,8 +117,10 @@ def load_kaggle(path: Path, member: str) -> tuple[dict[str, dict[int, float]], d
     )
 
 
-def build_windows(values: dict[int, float], step_seconds: int, history_points: int = 6) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def build_windows(values: dict[int, float], step_seconds: int, history_points: int = HISTORY_POINTS) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Forecast the measurement exactly 60 minutes after the final input window."""
+    if history_points != HISTORY_POINTS:
+        raise ValueError("Changing history_points requires a new feature schema")
     samples = []
     labels = []
     origins = []
@@ -126,23 +130,12 @@ def build_windows(values: dict[int, float], step_seconds: int, history_points: i
         target = origin + HORIZON_SECONDS
         if any(value is None for value in history) or target not in values:
             continue
-        first = history[0]
-        dt = EPOCH + timedelta(seconds=origin)
-        hour = dt.hour + dt.minute / 60
-        feature = [
-            *history,
-            first - history[1],
-            float(np.mean(history)),
-            float(np.std(history)),
-            math.sin(2 * math.pi * hour / 24),
-            math.cos(2 * math.pi * hour / 24),
-        ]
-        samples.append(feature)
+        samples.append(feature_vector(history, from_epoch(origin)))
         labels.append(values[target])
         origins.append(origin)
         targets.append(target)
     return (
-        np.asarray(samples, dtype=float).reshape(-1, history_points + 5),
+        np.asarray(samples, dtype=float).reshape(-1, FEATURE_COUNT),
         np.asarray(labels, dtype=float),
         np.asarray(origins, dtype=np.int64),
         np.asarray(targets, dtype=np.int64),

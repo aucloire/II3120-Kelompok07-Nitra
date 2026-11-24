@@ -54,3 +54,37 @@ To additionally save exploratory model objects, add `--save-models`. Do not load
 5. Train/test metrics **do not prove** real-time system quality; final inference service integration, artifact provenance, source-readiness checks, held-out-site evaluation and unit handling remain future work.
 
 No experimental model is automatically deployed to `record_prediction()`. Only after source units, model validation and inference contracts are settled should the backend integration be implemented.
+
+## Model validation and offline research inference
+
+Run this only **after** creating `ai/data/monteria_hourly.csv` and completing the baseline experiment. It exports model files for **offline investigation only**; nothing is enabled in FastAPI or posted to the Nitrá prediction database.
+
+```powershell
+python -m ai.forecasting.export_research `
+  --input ai/data/monteria_hourly.csv `
+  --output-dir ai/artifacts/forecasting/research-models
+```
+
+This creates `manifest.json` and, for each parameter whose **validation MAE** beats persistence, a versioned `.joblib` file. The manifest includes source CSV SHA-256, artifact SHA-256, model/version, feature schema, train/validation/test sample counts, MAE/RMSE, and diagnostics over three chronological test segments. The models are trained on the **training split only**; the test split is **not** used for model selection. No retraining on validation or test data occurs at this stage.
+
+Replay a forecast at an actual historical timestamp contained in the dataset:
+
+```powershell
+python -m ai.forecasting.inference `
+  --input ai/data/monteria_hourly.csv `
+  --model-dir ai/artifacts/forecasting/research-models `
+  --parameter DO `
+  --as-of 2024-05-24T20:00:00
+```
+
+The replay validates six consecutive hourly readings, plausible values, timestamp order and freshness **relative to the supplied historical `--as-of` time**, shared feature ordering, checksum and model/schema/version compatibility. It returns `researchOnly: true` and `deploymentEligible: false`. `asOfSourceLocal` and `targetAtSourceLocal` are **source-local clock labels, not absolute UTC timestamps**. Never copy these timestamps or predicted values into the live API as if they were operational predictions.
+
+Check the AI tests independently of the backend tests:
+
+```powershell
+python -m unittest discover -s ai/forecasting/tests -v
+```
+
+**Requirements before backend integration:** confirm source parameter units and timezone, establish behavior on a genuinely independent pond/device, validate hardware-source preprocessing and feature compatibility, define fresh-data/readiness thresholds and provenance, and implement a separate authorized inference job that uses `record_prediction()` with verified UTC timestamps and valid source reading IDs. In particular, the current model is trained on **hourly** readings from Montería and cannot simply consume a five-minute simulator stream. Salinity remains unavailable. Do not load externally provided `.joblib` files: `joblib` uses pickle and can execute arbitrary code. The manifest hash detects accidental artifact changes; it is **not** a cryptographic signature or trust guarantee.
+
+See [`VALIDATION.md`](VALIDATION.md) for the reproduced experiment results and limitations.
