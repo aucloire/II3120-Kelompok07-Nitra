@@ -200,8 +200,8 @@ II3120-Kelompok07-Nitra/
 │   └── pull_request_template.md
 ├── ai/
 │   ├── data/
-│   ├── training/
-│   ├── evaluation/
+│   ├── forecasting/
+│   │   └── tests/
 │   └── artifacts/
 ├── backend/
 │   ├── app/
@@ -496,7 +496,7 @@ Pipeline AI perlu mendokumentasikan sumber dataset, lisensi, preprocessing, pemb
 
 Data mentah yang besar dan model hasil pelatihan tidak perlu disimpan langsung dalam Git apabila terdapat mekanisme penyimpanan artefak yang lebih sesuai.
 
-**Status saat ini:** dataset final dan model prediksi terlatih belum ditetapkan sebagai hasil implementasi atau pengujian.
+**Status implementasi:** eksperimen forecasting, artefak model penelitian, evaluasi warning, validasi lintas-kolam, dan data-quality gate sudah tersedia di [`ai/forecasting/`](ai/forecasting/). **Belum ada model yang lolos validasi deployment atau terhubung ke prediksi operasional backend**; salinitas tetap `unavailable`. Hasil penelitian dan cara reproduksi dijelaskan pada [`ai/README.md`](ai/README.md).
 
 ## 13. Dashboard dan Dukungan Keputusan
 

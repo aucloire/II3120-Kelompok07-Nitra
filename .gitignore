@@ -228,10 +228,8 @@ frontend/.vite/
 *.sqlite3
 ai/data/**
 !ai/data/.gitkeep
-!ai/data/README.md
 !ai/data/source-manifest.csv
 ai/artifacts/**
 !ai/artifacts/.gitkeep
-!ai/artifacts/README.md
 docs/evidence/**
 !docs/evidence/.gitkeep

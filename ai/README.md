@@ -1,31 +1,60 @@
-# Nitrá — AI
+# Nitrá — AI (research-only)
 
-Modul ini menangani **data, training, evaluasi, dan artefak model**. Training tidak berjalan di endpoint GET dan tidak boleh mengubah 18 endpoint bisnis yang sudah ada.
+Kode eksperimen dan evaluasi kualitas air berada di [`forecasting/`](forecasting/). Prediksi **DO, pH, dan temperatur** tersedia sebagai *artefak penelitian*, **bukan model produksi**. Prediksi salinitas masih `unavailable`. AI tidak otomatis mengaktifkan aerator atau mengubah endpoint FastAPI.
 
-## Mulai bekerja
+## Struktur yang digunakan
 
-Dari root repository, gunakan Python 3.12 pada lingkungan AI terpisah dari dependency backend:
+```text
+ai/
+├── README.md
+├── requirements.txt
+├── data/
+│   ├── .gitkeep
+│   └── source-manifest.csv
+├── artifacts/
+│   └── .gitkeep
+└── forecasting/
+    ├── README.md
+    ├── normalize_monteria.py
+    ├── experiment.py
+    ├── export_research.py
+    ├── inference.py
+    ├── evaluate_warnings.py
+    ├── early_warning_research.py
+    ├── cross_pond_validation.py
+    ├── data_quality.py
+    └── tests/
+```
+
+`data/` menampung dataset asli/hasil normalisasi **lokal** dan `artifacts/` menampung JSON serta model `.joblib` **lokal**. Keduanya diabaikan Git, kecuali `.gitkeep` dan `data/source-manifest.csv`. Jangan commit data mentah, model, secrets, atau hasil evaluasi yang besar. `source-manifest.csv` berisi **metadata sumber**, bukan baris pengukuran; field yang belum terverifikasi sengaja dikosongkan.
+
+## Setup dan pengujian
+
+Jalankan dari root repository (PowerShell):
 
 ```powershell
 python -m venv ai/.venv
 .\ai\.venv\Scripts\Activate.ps1
 python -m pip install -r ai/requirements.txt
+python -m unittest discover -s ai/forecasting/tests -v
+python -m ruff check ai/forecasting
 ```
 
-Pada Linux/macOS, aktivasi dengan `source ai/.venv/bin/activate`. File `.venv` tidak masuk Git.
+Panduan semua perintah untuk normalisasi, training, inferensi, evaluasi warning, transfer antar-kolam, dan *data quality gate* ada di [`forecasting/README.md`](forecasting/README.md). Dependency khusus eksperimen juga tercatat di `forecasting/requirements.txt` untuk penggunaan terpisah.
 
-## Tanggung jawab
+## Data dan keputusan model
 
-1. **Data Engineering**: audit asal, lisensi, timestamp, identitas kolam, interval, kualitas data, unit, dan missing values. Isi `data/source-manifest.csv` sebelum eksperimen. Raw dataset tidak masuk Git.
-2. **Model Development**: baseline persistence, fitur lag/rolling yang bebas kebocoran masa depan, split kronologis, serta MAE/RMSE pada test set terpisah.
-3. Prediksi **DO, PH, TEMPERATURE, SALINITY** diputuskan kelayakannya *per parameter*, bukan dipaksa satu model atau satu dataset untuk semuanya.
-4. Horizon target awal: **60 menit**. Jika resolusi/timestamp dataset tidak memungkinkan, dokumentasikan keterbatasan; jangan membentuk label 60 menit secara fiktif.
-5. Tidak boleh mengaku ada hasil model sebelum pipeline dieksekusi dan metriknya dibuktikan.
+| Sumber | Dipakai untuk | Batasan utama |
+|---|---|---|
+| Montería Hourly Aquaculture (Mendeley) | Baseline 60 menit dan model regresi DO/pH/suhu | Timezone dan satuan sumber belum diverifikasi secara independen |
+| Kaggle Sensor-Based Aquaponics, terutama Pond 3 dan 4 | Eksperimen 5-menit dan validasi transfer antar-kolam | Header DO `g/ml` belum cocok dengan unit backend; indikasi flatline dan domain shift |
 
-## Kontrak handoff ke Lead Developer
+Parameter dievaluasi **independen** dengan split kronologis, pembatasan kebocoran waktu, dan MAE/RMSE dibanding persistence. Input history tidak boleh mengandung nilai sesudah waktu prediksi; target dibentuk tepat 60 menit ke depan, tanpa interpolasi gap secara diam-diam.
 
-Model handoff harus mencakup: `parameter_code`, `pond_id` atau konteks dataset, input history berurutan waktu, horizon dalam menit, nilai prediksi (atau status unavailable), waktu target, versi model, metadata fitur, serta evaluasi MAE/RMSE. Input inference **tidak boleh** mencakup nilai sesudah waktu prediksi.
+## Batas integrasi
 
-Lead Developer menangani penyimpanan ke `backend/app/services/predictions.py::record_prediction(...)`, yang mensyaratkan reading sumber **valid, dari pond yang sama, dan masih fresh**. AI Developer **tidak** perlu membuat endpoint baru atau menulis langsung ke PostgreSQL.
-
-Lihat `data/README.md`, `training/README.md`, `evaluation/README.md`, dan `artifacts/README.md`. Kontrak sinkronisasi lintas tim ada di `../docs/integration-contracts.md`.
+- `ready` dari *input quality gate* hanya menyatakan kelayakan **data input**, **bukan** izin deployment model.
+- Seluruh artefak Montería/Kaggle saat ini `researchOnly: true` dan `deploymentEligible: false`.
+- Input backend kelak memerlukan `pond_id`, `parameter_code`, histori bersumber jelas, unit kanonis, timestamp timezone-aware, dan identitas reading sumber yang valid/fresh. Pembacaan simulasi tidak boleh diklaim berasal dari sensor fisik.
+- Penulisan prediksi operasional harus melalui service `backend/app/services/predictions.py::record_prediction()` setelah validasi dan otorisasi; **jangan** menulis langsung ke database dari eksperimen AI.
+- Kontrak lintas tim: [`docs/integration-contracts.md`](../docs/integration-contracts.md). Kontrak HTTP yang berlaku tetap OpenAPI/backend.
