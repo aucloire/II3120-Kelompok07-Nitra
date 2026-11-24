@@ -111,3 +111,22 @@ python -m ai.forecasting.early_warning_research `
 Read [`EARLY_WARNING_RESEARCH.md`](EARLY_WARNING_RESEARCH.md) for the selection
 protocol, event-based evaluation, observed limitations, and why DO < 6 is a
 **post-hoc source-scale sensitivity scenario**, not an approved safety threshold.
+
+## Independent pond transfer and sensor-quality diagnostics
+
+To audit Kaggle `IoTPond3` and `IoTPond4`, and test strictly separated
+cross-pond regression / numeric DO-risk transfer, run:
+
+```powershell
+python -m ai.forecasting.cross_pond_validation `
+  --input ai/data/kaggle-aquaponics.zip `
+  --min 4 `
+  --output ai/artifacts/forecasting/cross-pond-do4.json
+```
+
+This command never exports a deployable model. It excludes fish-growth-only
+records with date-only timestamps and audits suspected sensor flatlining. See
+[`CROSS_POND_VALIDATION.md`](CROSS_POND_VALIDATION.md) for results and the fixed
+source-only selection protocol. The DO threshold and physical units **remain
+unverified**. Neither the Kaggle results nor the Montería research models may
+be used as a live Nitrá predictive warning service.

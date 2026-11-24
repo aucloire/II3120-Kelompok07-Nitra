@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import statistics
 import sys
 import zipfile
@@ -88,6 +89,7 @@ def load_kaggle(path: Path, member: str) -> tuple[dict[str, dict[int, float]], d
     observations: dict[str, dict[int, list[float]]] = {p: defaultdict(list) for p in PARAMETERS}
     bad = {p: 0 for p in PARAMETERS}
     raw_rows = 0
+    excluded_date_only = 0
     with zipfile.ZipFile(path) as archive:
         with archive.open(member) as binary, io.TextIOWrapper(binary, encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
@@ -96,7 +98,15 @@ def load_kaggle(path: Path, member: str) -> tuple[dict[str, dict[int, float]], d
                 raise ValueError(f"Kaggle CSV requires columns: {sorted(required)}")
             for row in reader:
                 raw_rows += 1
-                second = parse_clock(row["created_at"], "kaggle")
+                timestamp_text = row["created_at"].strip()
+                # Some files append daily fish-growth records without sensor readings.
+                # Never invent an hour for a date-only record.
+                if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", timestamp_text):
+                    if any((row[column] or "").strip() for column in KAGGLE_COLUMNS.values()):
+                        raise ValueError("Date-only Kaggle row unexpectedly has sensor values")
+                    excluded_date_only += 1
+                    continue
+                second = parse_clock(timestamp_text, "kaggle")
                 # A reading exactly at the interval boundary belongs to the completed interval.
                 bucket_end = ((second - 1) // 300 + 1) * 300
                 for parameter, column in KAGGLE_COLUMNS.items():
@@ -109,6 +119,7 @@ def load_kaggle(path: Path, member: str) -> tuple[dict[str, dict[int, float]], d
         {p: {ts: statistics.median(v) for ts, v in rows.items()} for p, rows in observations.items()},
         {
             "rawRows": raw_rows,
+            "excludedDateOnlyGrowthRows": excluded_date_only,
             "invalidOrMissingByParameter": bad,
             "aggregation": "median_per_completed_5min_bucket",
             "sourceTime": "CET/CEST label as printed; no UTC assertion",
