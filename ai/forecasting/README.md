@@ -130,3 +130,16 @@ records with date-only timestamps and audits suspected sensor flatlining. See
 source-only selection protocol. The DO threshold and physical units **remain
 unverified**. Neither the Kaggle results nor the Montería research models may
 be used as a live Nitrá predictive warning service.
+
+## AI data quality and readiness preflight
+
+Use the offline `python -m ai.forecasting.data_quality` command to review the input
+window's freshness, exact cadence, context coverage, probable flatline/spikes,
+engineering value range, and source provenance. It produces a JSON decision of
+`ready`, `degraded`, or `unavailable`, but **never marks a research model deployable**.
+The existing offline inference CLI is not automatically altered by this preflight;
+future authorized inference should explicitly require a successful gate **and**
+independent model/unit/timezone verification before calling the backend.
+
+See [`DATA_QUALITY.md`](DATA_QUALITY.md) for sample commands, machine-readable
+reason codes, restrictions of median-aggregated Kaggle data, and next integration steps.
