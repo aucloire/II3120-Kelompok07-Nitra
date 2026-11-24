@@ -92,3 +92,22 @@ See [`VALIDATION.md`](VALIDATION.md) for the reproduced experiment results and l
 ## Prediction-to-warning evaluation
 
 A low regression MAE does **not** guarantee detection of abnormal readings. Run `python -m ai.forecasting.evaluate_warnings --help` to evaluate the untouched test split against **explicit scenario thresholds** and compare Random Forest with persistence using precision, recall, confusion counts and coverage. Read [`ALERT_VALIDATION.md`](ALERT_VALIDATION.md) for reproducible commands and observed results; thresholds are illustrative, source units remain unverified, and no predictive alerts are enabled in FastAPI.
+
+## Exploratory DO risk model (early warning research)
+
+After exporting the trusted Montería research models, run the **validation-only**
+DO risk investigation. It does **not** evaluate a new classifier on the old test set
+or export an operational warning model:
+
+```powershell
+python -m ai.forecasting.early_warning_research `
+  --input ai/data/monteria_hourly.csv `
+  --model-dir ai/artifacts/forecasting/research-models `
+  --min 6 `
+  --output ai/artifacts/forecasting/risk-do6.json `
+  --details-csv ai/artifacts/forecasting/risk-do6-assessment.csv
+```
+
+Read [`EARLY_WARNING_RESEARCH.md`](EARLY_WARNING_RESEARCH.md) for the selection
+protocol, event-based evaluation, observed limitations, and why DO < 6 is a
+**post-hoc source-scale sensitivity scenario**, not an approved safety threshold.
