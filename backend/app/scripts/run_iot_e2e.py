@@ -64,6 +64,7 @@ def main() -> int:
             "NITRA_E2E_TEST_DATABASE_URL": temporary_url,
             "NITRA_E2E_TEST_ENABLED": "1",
             "NITRA_JWT_SECRET": secrets.token_urlsafe(48),
+            "NITRA_OPERATOR_API_KEY": secrets.token_urlsafe(32),
             "NITRA_E2E_SOURCE_KEY_A": secrets.token_urlsafe(32),
             "NITRA_E2E_SOURCE_KEY_B": secrets.token_urlsafe(32),
             "APP_ENV": "development",
