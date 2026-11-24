@@ -1,0 +1,11 @@
+{
+  "sourceType": "simulation",
+  "sourceIdentifier": "SIM-001",
+  "recordedAt": "2026-11-20T10:00:00+07:00",
+  "measurements": [
+    {"parameterCode": "DO", "value": 5.4, "unit": "mg/L"},
+    {"parameterCode": "PH", "value": 7.6, "unit": null},
+    {"parameterCode": "TEMPERATURE", "value": 29.1, "unit": "°C"},
+    {"parameterCode": "SALINITY", "value": 20.0, "unit": "ppt"}
+  ]
+}
