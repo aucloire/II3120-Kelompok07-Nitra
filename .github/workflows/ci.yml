@@ -80,3 +80,47 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  iot:
+    name: IoT simulator and telemetry preflight tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: iot/simulator/requirements.txt
+      - run: python -m pip install -r iot/simulator/requirements.txt
+      - run: python -m unittest discover -s iot/simulator/tests -v
+      - run: python -m unittest discover -s iot/tests -v
+
+  iot-e2e:
+    name: IoT HTTP E2E (isolated PostgreSQL)
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nitra_ci
+          POSTGRES_USER: nitra
+          POSTGRES_PASSWORD: e2e_ci_ephemeral_password
+        options: >-
+          --health-cmd "pg_isready -U nitra -d nitra_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://nitra:e2e_ci_ephemeral_password@db:5432/nitra_ci
+      NITRA_E2E_ENABLE: "1"
+      NITRA_E2E_BASE_DATABASE: nitra_ci
+      PYTHONPATH: ..
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install -r requirements.txt
+      - run: python -m app.scripts.run_iot_e2e

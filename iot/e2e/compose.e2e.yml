@@ -1,0 +1,22 @@
+# Additive, development-only Compose service. It uses the existing Docker db
+# server but creates/drops a separate, random PostgreSQL test database.
+services:
+  backend-iot-e2e:
+    build:
+      context: ./backend
+    working_dir: /workspace/backend
+    env_file:
+      - .env
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nitra}:${POSTGRES_PASSWORD:-change_this_local_only}@db:5432/${POSTGRES_DB:-nitra}
+      NITRA_E2E_ENABLE: "1"
+      NITRA_E2E_BASE_DATABASE: ${POSTGRES_DB:-nitra}
+      PYTHONPATH: /workspace/backend:/workspace
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/workspace:ro
+    command: python -m app.scripts.run_iot_e2e
+    # No ports: the temporary HTTP server binds only to 127.0.0.1 inside container.

@@ -192,3 +192,33 @@ def test_read_auth_and_invalid_filters(client, monkeypatch):
     ).status_code == 422
     monkeypatch.delenv("NITRA_OPERATOR_API_KEY")
     assert http.get("/api/v1/ponds", headers=headers()).status_code == 503
+
+
+def test_history_includes_traceable_source_identity(client):
+    http, _ = client
+    now = datetime.now(timezone.utc)
+    simulation_reading = upload(http, at=now - timedelta(minutes=2), DO=5.2)
+    iot_payload = payload(at=now - timedelta(minutes=1), DO=5.6)
+    iot_payload["sourceType"] = "iot"
+    iot_payload.pop("sourceIdentifier")
+    iot_payload["deviceId"] = "SEN-001"
+    iot_response = http.post(ROOT + "/readings", json=iot_payload, headers=ingest_headers())
+    assert iot_response.status_code == 201, iot_response.text
+
+    response = http.get(ROOT + "/readings", params={"parameterCode": "DO"}, headers=headers())
+    assert response.status_code == 200, response.text
+    rows = {row["readingId"]: row for row in response.json()["readings"]}
+    assert rows[simulation_reading]["sourceType"] == "simulation"
+    assert rows[simulation_reading]["sourceIdentifier"] == "SIM-LOCAL"
+    assert rows[simulation_reading]["deviceId"] is None
+    iot_row = rows[iot_response.json()["readingId"]]
+    assert iot_row["sourceType"] == "iot"
+    assert iot_row["deviceId"] == "SEN-001"
+    assert iot_row["sourceIdentifier"] is None
+
+
+def test_history_identity_remains_operator_protected(client):
+    http, _ = client
+    upload(http, DO=5.5)
+    assert http.get(ROOT + "/readings").status_code == 401
+    assert http.get(ROOT + "/readings", headers=ingest_headers()).status_code == 401
