@@ -108,3 +108,21 @@ Tes offline tanpa backend atau kredensial:
 python -m unittest discover -s iot/simulator/tests -v
 python -m unittest discover -s iot/tests -v
 ```
+
+## End-to-end integration (disposable PostgreSQL database)
+
+Test ini menjalankan simulator → HTTP FastAPI → PostgreSQL → GET history →
+preflight, tanpa memakai kolam atau data demo. Runner membuat database test
+`nitra_iot_e2e_<random>`, menerapkan Alembic, menjalankan HTTP lokal dalam
+container, lalu menghapus hanya database sementara tersebut. Membutuhkan
+Docker Compose dan `.env` development; jangan jalankan pada server produksi.
+
+```powershell
+docker compose -f docker-compose.yml -f iot/e2e/compose.e2e.yml run --build --rm backend-iot-e2e
+```
+
+Tes mencakup normal, invalid (201 tetapi status `invalid`), partial, identitas
+sumber tercampur, stale, penolakan autentikasi/unit, serta timeout tanpa retry
+POST. Seluruh hasil harus mempertahankan `predictionStatus=unavailable` dan
+`deploymentEligible=false`; tidak ada penyimpanan prediksi atau perintah aerator.
+Tidak perlu token operator lokal: pengguna test dibuat hanya di database sementara.
