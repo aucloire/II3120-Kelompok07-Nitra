@@ -88,3 +88,7 @@ python -m unittest discover -s ai/forecasting/tests -v
 **Requirements before backend integration:** confirm source parameter units and timezone, establish behavior on a genuinely independent pond/device, validate hardware-source preprocessing and feature compatibility, define fresh-data/readiness thresholds and provenance, and implement a separate authorized inference job that uses `record_prediction()` with verified UTC timestamps and valid source reading IDs. In particular, the current model is trained on **hourly** readings from Montería and cannot simply consume a five-minute simulator stream. Salinity remains unavailable. Do not load externally provided `.joblib` files: `joblib` uses pickle and can execute arbitrary code. The manifest hash detects accidental artifact changes; it is **not** a cryptographic signature or trust guarantee.
 
 See [`VALIDATION.md`](VALIDATION.md) for the reproduced experiment results and limitations.
+
+## Prediction-to-warning evaluation
+
+A low regression MAE does **not** guarantee detection of abnormal readings. Run `python -m ai.forecasting.evaluate_warnings --help` to evaluate the untouched test split against **explicit scenario thresholds** and compare Random Forest with persistence using precision, recall, confusion counts and coverage. Read [`ALERT_VALIDATION.md`](ALERT_VALIDATION.md) for reproducible commands and observed results; thresholds are illustrative, source units remain unverified, and no predictive alerts are enabled in FastAPI.
