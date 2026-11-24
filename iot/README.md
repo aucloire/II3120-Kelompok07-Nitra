@@ -74,13 +74,33 @@ terverifikasi. Batas spike/range adalah **heuristik rekayasa**, bukan batas aman
 biologis. Unit pada payload hanya diverifikasi cocok dengan kontrak API, **bukan**
 bukti kalibrasi fisik sensor.
 
-**Batasan kontrak saat ini:** histori monitoring belum menyediakan `deviceId` /
-`sourceIdentifier` per pembacaan. Bahkan `sourceType=iot` belum cukup untuk
-membuktikan satu perangkat dan riwayat kalibrasi yang sama. Karena itu output
-sementara tidak dapat mencapai approval operasional: `sourceIdentityVerified=false`,
-`deploymentEligible=false`, dan `predictionStatus=unavailable` **selalu**.
+**Kontrak provenance:** histori monitoring sekarang mengembalikan `deviceId`
+(untuk `sourceType=iot`) atau `sourceIdentifier` (untuk `simulation`/`manual`)
+pada setiap baris. Preflight menolak identitas yang tercampur di dalam satu
+riwayat parameter, walaupun `sourceType`-nya sama. Kamu dapat membatasi identitas
+sumber yang diharapkan:
+
+```powershell
+# Riwayat dari simulator (bukan sensor fisik):
+python -m iot.telemetry_preflight `
+  --pond-id P001 --parameter DO --interval-minutes 5 `
+  --expected-source-type simulation --expected-source-id SIM-001 `
+  --output ai/artifacts/forecasting/iot-preflight-sim001.json
+
+# Hanya ketika memang ada perangkat IoT terdaftar yang mengirim data:
+python -m iot.telemetry_preflight `
+  --pond-id P001 --parameter DO --interval-minutes 5 `
+  --expected-source-type iot --expected-source-id SEN-001
+```
+
+`ready` berarti **struktur dan kualitas input yang diperiksa lolos**, bukan
+klaim sensor terkalibrasi ataupun model siap digunakan. Bila backend masih memakai
+kontrak lama yang belum mengembalikan ID, preflight menandai
+`SOURCE_IDENTITY_UNAVAILABLE` dan tetap `degraded`. Identitas yang tercatat oleh
+API tidak membuktikan sensor fisik/kalibrasi, sehingga `sourceIdentityVerified=false`,
+`deploymentEligible=false`, dan `predictionStatus=unavailable` tetap berlaku.
 Model Random Forest Montería masih research-only dan belum kompatibel untuk
-inferensi live lima menit. Laporan JSON lokal di `ai/artifacts/` diabaikan Git.
+inferensi live lima menit. Laporan JSON di `ai/artifacts/` diabaikan Git.
 
 Tes offline tanpa backend atau kredensial:
 

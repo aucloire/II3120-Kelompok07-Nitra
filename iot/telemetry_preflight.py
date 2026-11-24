@@ -1,8 +1,9 @@
 """Read-only telemetry quality diagnostics for Nitrá's existing monitoring API.
 
 This tool NEVER executes a research model or writes a prediction to the backend.
-The history endpoint does not expose per-reading device/source identity, so this
-preflight cannot approve operational model use even when cadence and units pass.
+The history endpoint now includes per-reading source identity. A matching
+identity establishes consistency of recorded metadata, not physical sensor
+provenance or approval to deploy a research model.
 """
 
 import argparse
@@ -45,6 +46,8 @@ class Reading:
     value: float
     unit: str | None
     source: str
+    source_id: str | None
+    identity_well_formed: bool
     validation: str
 
 
@@ -78,11 +81,19 @@ def _parse_history(rows: object, parameter: str) -> list[Reading]:
             raise ValueError("Unexpected measurement unit in monitoring history")
         if not isinstance(row.get("readingId"), str) or not row["readingId"]:
             raise ValueError("Monitoring history is missing readingId")
+        device_id = row.get("deviceId")
+        source_identifier = row.get("sourceIdentifier")
+        if any(v is not None and not isinstance(v, str) for v in (device_id, source_identifier)):
+            raise ValueError("Monitoring history has an invalid source identity type")
+        source_id = device_id if row["sourceType"] == "iot" else source_identifier
+        conflicting_id = source_identifier if row["sourceType"] == "iot" else device_id
         parsed.append(Reading(
             at=_parse_timestamp(row.get("recordedAt")),
             value=float(value),
             unit=row["unit"],
             source=row["sourceType"],
+            source_id=(source_id.strip() or None) if source_id else None,
+            identity_well_formed=conflicting_id is None,
             validation=row["validationStatus"],
         ))
     return sorted(parsed, key=lambda r: r.at, reverse=True)
@@ -130,10 +141,18 @@ def evaluate_history(
     interval_minutes: int,
     max_age_minutes: int,
     tolerance_seconds: int,
+    expected_source_type: str | None = None,
+    expected_source_id: str | None = None,
 ) -> dict:
     """Return input quality; never return operational model eligibility."""
     if parameter not in PARAMETERS:
         raise ValueError("Unknown water-quality parameter")
+    if (expected_source_type is None) != (expected_source_id is None):
+        raise ValueError("expected_source_type and expected_source_id must be provided together")
+    if expected_source_type is not None:
+        if expected_source_type not in ("iot", "simulation", "manual"):
+            raise ValueError("Invalid expected_source_type")
+        validate_identifier(expected_source_id, 32 if expected_source_type == "iot" else 80, "Expected source ID")
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("as_of must be timezone-aware")
     if interval_minutes not in (5, 60):
@@ -163,7 +182,11 @@ def evaluate_history(
         "longestConstantRunMinutes": 0,
         "suspectedSpikes": 0,
         "sourceTypes": sorted({r.source for r in observed}),
-        "sourceIdentityVerified": False,
+        "sourceIds": [],
+        "sourceIdentityAvailable": False,
+        "sourceIdentityConsistent": False,
+        "sourceIdentityMatchesExpected": None,
+        "sourceIdentityVerified": False,  # Recorded IDs cannot prove physical sensor provenance.
         "unitContract": UNITS[parameter],
     }
     if not observed:
@@ -200,6 +223,26 @@ def evaluate_history(
             severe.add("OUTSIDE_ENGINEERING_RANGE")
         if len({r.source for r in context}) > 1:
             severe.add("MIXED_SOURCE_TYPES")
+        if any(not r.identity_well_formed for r in context):
+            severe.add("MALFORMED_SOURCE_IDENTITY")
+        has_id = bool(context) and all(r.source_id is not None for r in context)
+        identities = {(r.source, r.source_id) for r in context if r.source_id is not None}
+        consistent = has_id and len(identities) == 1
+        summary["sourceIds"] = sorted({r.source_id for r in context if r.source_id is not None})
+        summary["sourceIdentityAvailable"] = has_id
+        summary["sourceIdentityConsistent"] = consistent
+        if not has_id:
+            cautions.add("SOURCE_IDENTITY_UNAVAILABLE")
+        elif not consistent:
+            severe.add("MIXED_SOURCE_IDENTITIES")
+        if expected_source_type is not None:
+            if not has_id:
+                cautions.add("EXPECTED_SOURCE_ID_UNCHECKABLE")
+            else:
+                matches = consistent and identities == {(expected_source_type, expected_source_id)}
+                summary["sourceIdentityMatchesExpected"] = matches
+                if not matches:
+                    severe.add("EXPECTED_SOURCE_ID_MISMATCH")
         chronological = sorted(context, key=lambda reading: reading.at)
         if any(
             (right.at - left.at).total_seconds() < step.total_seconds() - tolerance_seconds
@@ -218,9 +261,10 @@ def evaluate_history(
         if any(r.source == "manual" for r in context):
             cautions.add("MANUAL_SOURCE")
 
-    # The monitoring API omits sourceIdentifier/deviceId per historical reading.
-    # Without verified physical sensor provenance no operational 'ready' is possible.
-    cautions.add("SOURCE_IDENTITY_UNAVAILABLE")
+    if not observed:
+        cautions.add("SOURCE_IDENTITY_UNAVAILABLE")
+    # The API's source ID is attributable metadata, not calibration/physical attestation.
+    # In particular, input `ready` must not imply model deployment eligibility.
     reasons = sorted(severe | cautions)
     summary.update({
         "inputStatus": "unavailable" if severe else "degraded" if cautions else "ready",
@@ -265,6 +309,8 @@ def run_preflight(
     max_age_minutes: int = 15,
     tolerance_seconds: int = 60,
     timeout_seconds: float = 5.0,
+    expected_source_type: str | None = None,
+    expected_source_id: str | None = None,
     as_of: datetime | None = None,
     client_factory: Callable[..., httpx.Client] = httpx.Client,
 ) -> dict:
@@ -278,7 +324,8 @@ def run_preflight(
     current = as_of or datetime.now(timezone.utc)
     # Validate arguments before making any authenticated GET request.
     evaluate_history([], parameters[0], as_of=current, interval_minutes=interval_minutes,
-                     max_age_minutes=max_age_minutes, tolerance_seconds=tolerance_seconds)
+                     max_age_minutes=max_age_minutes, tolerance_seconds=tolerance_seconds,
+                     expected_source_type=expected_source_type, expected_source_id=expected_source_id)
     results: dict[str, dict] = {}
     with client_factory(timeout=timeout_seconds, follow_redirects=False, trust_env=False) as client:
         for parameter in parameters:
@@ -287,18 +334,19 @@ def run_preflight(
                 results[parameter] = evaluate_history(
                     records, parameter, as_of=current, interval_minutes=interval_minutes,
                     max_age_minutes=max_age_minutes, tolerance_seconds=tolerance_seconds,
+                    expected_source_type=expected_source_type, expected_source_id=expected_source_id,
                 )
             except ValueError as exc:
                 raise PreflightError(f"Malformed {parameter} history: {exc}") from exc
     return {
-        "schemaVersion": "nitra-telemetry-preflight-v1",
+        "schemaVersion": "nitra-telemetry-preflight-v2",
         "pondId": pond_id,
         "evaluatedAt": current.astimezone(timezone.utc).isoformat(),
         "horizonMinutes": HORIZON_MINUTES,
         "researchOnly": True,
         "predictionStatus": "unavailable",
         "deploymentEligible": False,
-        "deploymentBlockers": ["NO_APPROVED_OPERATIONAL_MODEL", "SOURCE_PROVENANCE_NOT_VERIFIABLE_FROM_HISTORY"],
+        "deploymentBlockers": ["NO_APPROVED_OPERATIONAL_MODEL", "PHYSICAL_SENSOR_PROVENANCE_NOT_VERIFIED"],
         "parameters": results,
     }
 
@@ -311,6 +359,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--interval-minutes", type=int, choices=(5, 60), default=5)
     parser.add_argument("--max-age-minutes", type=int, default=15)
     parser.add_argument("--tolerance-seconds", type=int, default=60)
+    parser.add_argument("--expected-source-type", choices=("iot", "simulation", "manual"))
+    parser.add_argument("--expected-source-id")
     parser.add_argument("--timeout-seconds", type=float, default=5.0)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
@@ -321,6 +371,8 @@ def main(argv: list[str] | None = None) -> int:
             token=os.getenv(TOKEN_ENV, ""), interval_minutes=args.interval_minutes,
             max_age_minutes=args.max_age_minutes, tolerance_seconds=args.tolerance_seconds,
             timeout_seconds=args.timeout_seconds,
+            expected_source_type=args.expected_source_type,
+            expected_source_id=args.expected_source_id,
         )
         for parameter, entry in result["parameters"].items():
             print(f"{parameter}: {entry['inputStatus']} — {', '.join(entry['reasonCodes'])}")
@@ -330,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Read-only report: {args.output}")
         else:
             print(json.dumps(result, indent=2, ensure_ascii=False))
-        print("PREDICTION UNAVAILABLE: no deployed model and no verified per-reading device provenance")
+        print("PREDICTION UNAVAILABLE: no approved model or independently verified physical provenance")
         return 0
     except (ValueError, PreflightError) as exc:
         print(f"PREFLIGHT ERROR: {exc}", file=sys.stderr)

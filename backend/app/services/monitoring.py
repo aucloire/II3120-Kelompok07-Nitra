@@ -211,6 +211,8 @@ def get_reading_history(
                 "unit": measurement.unit,
                 "recordedAt": _utc(reading.recorded_at),
                 "sourceType": reading.source_type,
+                "deviceId": reading.device_id,
+                "sourceIdentifier": reading.source_identifier,
                 "validationStatus": measurement.validation_status,
             }
             for measurement, reading in results

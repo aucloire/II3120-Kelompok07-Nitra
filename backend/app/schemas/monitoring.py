@@ -125,6 +125,8 @@ class HistoryMeasurement(BaseModel):
     unit: str | None
     recordedAt: datetime
     sourceType: SourceType
+    deviceId: str | None
+    sourceIdentifier: str | None
     validationStatus: Literal["pending", "valid", "invalid"]
 
 

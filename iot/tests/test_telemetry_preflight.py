@@ -19,13 +19,17 @@ from iot.telemetry_preflight import (
 NOW = datetime(2026, 11, 25, 3, 0, tzinfo=timezone.utc)
 
 
-def history(*, count=37, interval=5, parameter="DO", source="iot", value=5.0, now=NOW):
+def history(*, count=37, interval=5, parameter="DO", source="iot", value=5.0, now=NOW,
+            with_identity=False, source_id=None):
     return [
         {
             "readingId": f"reading-{i}", "parameterCode": parameter,
             "value": value + i * 0.01, "unit": {"DO": "mg/L", "PH": None, "TEMPERATURE": "°C", "SALINITY": "ppt"}[parameter],
             "recordedAt": (now - timedelta(minutes=i * interval)).isoformat(),
             "sourceType": source, "validationStatus": "valid",
+            **({"deviceId": (source_id or "SEN-001") if source == "iot" else None,
+                "sourceIdentifier": (source_id or "SIM-001") if source != "iot" else None}
+               if with_identity else {}),
         }
         for i in range(count)
     ]
@@ -47,6 +51,90 @@ class PreflightEvaluationTests(unittest.TestCase):
         self.assertEqual(result["reasonCodes"], ["SOURCE_IDENTITY_UNAVAILABLE"])
         self.assertFalse(result["deploymentEligible"])
         self.assertEqual(result["predictionStatus"], "unavailable")
+
+    def test_consistent_iot_identity_is_structurally_ready_not_deployable(self):
+        result = quality(history(with_identity=True))
+        self.assertEqual(result["inputStatus"], "ready")
+        self.assertTrue(result["sourceIdentityAvailable"])
+        self.assertTrue(result["sourceIdentityConsistent"])
+        self.assertEqual(result["sourceIds"], ["SEN-001"])
+        self.assertFalse(result["sourceIdentityVerified"])
+        self.assertFalse(result["deploymentEligible"])
+        self.assertEqual(result["predictionStatus"], "unavailable")
+
+    def test_two_registered_devices_cannot_be_combined(self):
+        rows = history(with_identity=True)
+        rows[1]["deviceId"] = "SEN-002"
+        result = quality(rows)
+        self.assertEqual(result["inputStatus"], "unavailable")
+        self.assertIn("MIXED_SOURCE_IDENTITIES", result["reasonCodes"])
+        self.assertEqual(result["sourceIds"], ["SEN-001", "SEN-002"])
+
+    def test_same_type_simulator_identity_change_rejected(self):
+        rows = history(source="simulation", with_identity=True)
+        rows[3]["sourceIdentifier"] = "SIM-OTHER"
+        self.assertIn("MIXED_SOURCE_IDENTITIES", quality(rows)["reasonCodes"])
+
+    def test_expected_source_identity_matches(self):
+        result = quality(history(with_identity=True), expected_source_type="iot",
+                         expected_source_id="SEN-001")
+        self.assertTrue(result["sourceIdentityMatchesExpected"])
+        self.assertEqual(result["inputStatus"], "ready")
+
+    def test_expected_source_mismatch_blocks(self):
+        result = quality(history(with_identity=True), expected_source_type="iot",
+                         expected_source_id="SEN-OTHER")
+        self.assertFalse(result["sourceIdentityMatchesExpected"])
+        self.assertIn("EXPECTED_SOURCE_ID_MISMATCH", result["reasonCodes"])
+        self.assertEqual(result["inputStatus"], "unavailable")
+
+    def test_old_api_with_expected_identity_is_unverifiable(self):
+        result = quality(history(), expected_source_type="iot", expected_source_id="SEN-001")
+        self.assertEqual(result["inputStatus"], "degraded")
+        self.assertIsNone(result["sourceIdentityMatchesExpected"])
+        self.assertIn("EXPECTED_SOURCE_ID_UNCHECKABLE", result["reasonCodes"])
+
+    def test_wrong_identity_field_fails_closed(self):
+        rows = history(with_identity=True)
+        rows[0]["sourceIdentifier"] = "SIM-001"
+        self.assertIn("MALFORMED_SOURCE_IDENTITY", quality(rows)["reasonCodes"])
+
+    def test_non_string_identity_rejected(self):
+        rows = history(with_identity=True)
+        rows[0]["deviceId"] = 42
+        with self.assertRaisesRegex(ValueError, "identity type"):
+            quality(rows)
+
+    def test_blank_identity_is_not_treated_as_available(self):
+        rows = history(with_identity=True)
+        rows[0]["deviceId"] = "   "
+        result = quality(rows)
+        self.assertFalse(result["sourceIdentityAvailable"])
+        self.assertIn("SOURCE_IDENTITY_UNAVAILABLE", result["reasonCodes"])
+
+    def test_run_preflight_with_expected_identity_uses_authenticated_get(self):
+        def factory(**kwargs):
+            return httpx.Client(transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"readings": history(with_identity=True)})
+            ), **kwargs)
+        result = run_preflight(base_url="http://localhost:8002", pond_id="P001",
+                               parameters=("DO",), token="private-token",
+                               expected_source_type="iot", expected_source_id="SEN-001",
+                               as_of=NOW, client_factory=factory)
+        self.assertTrue(result["parameters"]["DO"]["sourceIdentityMatchesExpected"])
+        self.assertEqual(result["parameters"]["DO"]["inputStatus"], "ready")
+        self.assertEqual(result["predictionStatus"], "unavailable")
+        self.assertFalse(result["deploymentEligible"])
+
+    def test_expected_type_and_id_must_be_supplied_together(self):
+        with self.assertRaisesRegex(ValueError, "provided together"):
+            quality(history(with_identity=True), expected_source_type="iot")
+
+    def test_simulation_with_identity_always_degraded(self):
+        result = quality(history(source="simulation", with_identity=True))
+        self.assertIn("SIMULATION_SOURCE", result["reasonCodes"])
+        self.assertNotIn("SOURCE_IDENTITY_UNAVAILABLE", result["reasonCodes"])
+        self.assertEqual(result["inputStatus"], "degraded")
 
     def test_missing_recent_history_unavailable(self):
         rows = history()
@@ -226,7 +314,7 @@ class PreflightHTTPTests(unittest.TestCase):
         self.assertEqual(result["predictionStatus"], "unavailable")
         self.assertFalse(result["deploymentEligible"])
         self.assertEqual(result["deploymentBlockers"], [
-            "NO_APPROVED_OPERATIONAL_MODEL", "SOURCE_PROVENANCE_NOT_VERIFIABLE_FROM_HISTORY",
+            "NO_APPROVED_OPERATIONAL_MODEL", "PHYSICAL_SENSOR_PROVENANCE_NOT_VERIFIED",
         ])
         self.assertEqual(set(result["parameters"]), set(PARAMETERS))
         serialized = json.dumps(result)
