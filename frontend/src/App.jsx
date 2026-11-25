@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import IconButton from './components/IconButton';
 import { nitraApi, formatWib, safeNumber, readSessionToken, formatThreshold } from './api';
 import { demoPonds, makeDemoData } from './demo';
 import Icon from './components/Icons';
@@ -112,7 +113,7 @@ function ModalBody({ modal, close, pending, problem, onAuthorize, onDemoStatus, 
       <div className="command-modal-status"><Badge tone={commandTone(command)}>{command?.commandStatus || 'Unavailable'}</Badge><span>Target state {command?.targetState?.toUpperCase() || '—'}</span></div>
       <dl className="command-audit"><dt>Command ID</dt><dd>{command?.commandId || '—'}</dd><dt>Requested by</dt><dd>{actorLabel(command)}</dd><dt>Requested at (WIB)</dt><dd>{formatWib(command?.createdAt)}</dd><dt>Updated at (WIB)</dt><dd>{formatWib(command?.updatedAt)}</dd><dt>Expires at (WIB)</dt><dd>{formatWib(command?.expiresAt)}</dd><dt>Reason</dt><dd>{command?.reason || '—'}</dd></dl>
       {statusProblem && <p className="form-error" role="alert">{statusProblem}</p>}
-      <button type="button" className="command-review" onClick={openHistory}>View command history</button>
+      <button type="button" className="btn command-action" onClick={openHistory}><Icon name="clock" size={14}/> Command history <Icon name="chevron" className="action-chevron" size={14}/></button>
     </Modal>;
   }
   if (modal.type === 'command-history') return <Modal title="Aerator command history" detail={`Pond ${modal.pondId} · ${AERATOR_ID} · Latest 50 commands`} onClose={close} footer={<ActionButton className="btn-primary" onClick={close}>Done</ActionButton>}>
@@ -382,7 +383,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       <div className="gateway"><span className={`gateway-dot ${hasFreshIotData && !DEMO ? 'fresh' : ''}`}/><div><strong>{gatewayLabel}</strong><small>Last synced: {lastSync ? `${formatWib(lastSync,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB` : 'Unavailable'}</small></div></div>
       {!DEMO && identity && <Notifications key={identity.userId} role={role} ponds={ponds} onOpenPond={setPondId} onOpenTreatment={openAssignment}/>}
       <span className="profile-separator" aria-hidden="true"/>
-      <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':identity?.username || 'Authorized'}</small></div>{!DEMO && <details className="account-menu"><summary aria-label="Account menu">▾</summary><div>{role==='manager' && <button onClick={onInvitations}>Manage invitations</button>}<button onClick={onLogout}>Sign out</button></div></details>}</div>
+      <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':identity?.username || 'Authorized'}</small></div>{!DEMO && <details className="account-menu"><summary aria-label="Account menu"><Icon name="chevron" size={16}/></summary><div>{role==='manager' && <button onClick={onInvitations}>Manage invitations</button>}<button onClick={onLogout}>Sign out</button></div></details>}</div>
     </header>
 
     <main className="dashboard-content">
@@ -393,7 +394,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         <div className="snapshot-date"><small>{DEMO?'Pond snapshot':snapshotKey===pondId && lastRefresh ? `Refreshed ${formatWib(lastRefresh,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})} WIB` : 'Snapshot not fully refreshed'}</small><span>{periodLabel} <i>·</i> WIB</span></div>
       </section>
       {DEMO && <div className="demo-ribbon" role="status"><Icon name="info" size={14}/> Design preview — all readings, forecasts and commands are sample/simulated data, not live sensor or device states.</div>}
-      {error && !DEMO && <div className="api-error" role="alert"><Icon name="info" size={17}/> {error} <button className="btn btn-outline" type="button" onClick={reload}>Retry</button></div>}
+      {error && !DEMO && <div className="api-error" role="alert"><Icon name="info" size={17}/> {error} <IconButton label="Retry loading dashboard" onClick={reload}/></div>}
       {showRisk && <section className="risk-alert" role="alert">
         <span className="alert-icon"><Icon name="alert" size={24}/></span>
         <div className="risk-copy"><strong>{validPredictedRisk ? 'Dissolved oxygen is forecast to fall below target' : 'Dissolved oxygen requires attention'}</strong><p>{alertDescription}</p></div>
@@ -412,7 +413,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
           </section>
           <section className="panel aerator-panel"><div className="aerator-heading"><span className="aerator-icon"><Icon name="power" size={18}/></span><div><h2>Aerator {AERATOR_ID}</h2><small>Last updated: {formatWib(data.aerator?.lastReportedAt, {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB</small></div><Badge tone={aeratorConnected?'success':'neutral'}>{aeratorConnectionLabel}</Badge></div>
             <div className="aerator-state"><div><strong>Current State</strong><Badge tone={reportState==='unknown'?'neutral':data.aerator?.physicalStateVerified?(reportState==='on'?'success':'neutral'):'warning'} dot={false}>{reportState==='unknown'?'Unknown':`${reportState.toUpperCase()} · ${data.aerator?.physicalStateVerified?'Verified':'Unverified'}`}</Badge><small><Icon name="lock" size={12}/> Manual confirmation required</small></div>{reportState==='unknown' ? <button type="button" className="btn btn-secondary aerator-target" disabled={!canControl || pending} onClick={()=>open('command-target')}>Set state</button> : <button className={`switch ${reportState==='on'?'is-on':''}`} role="switch" aria-checked={reportState==='on'} aria-label="Request aerator state change" disabled={!canControl || pending} onClick={()=>open('authorize',{target:reportState==='on'?'off':'on'})}><span/></button>}</div>
-            <div className="command-status"><div className="command-status-heading"><strong>Latest Command Status</strong><Badge tone={commandTone(command)}>{command?.commandStatus || 'Unavailable'}</Badge></div><div className="command-detail"><span>Command ID: {command?.commandId||'—'}</span><span>Target State: <b>{command?.targetState?.toUpperCase()||'—'}</b></span></div><p className={failed(command)?'failed':''}><span className="orange-bullet"/>{statusProblem || commandMessage(command)}</p><div className="command-links">{command && <button type="button" className="command-review" onClick={()=>reviewCommand(command.commandId)}>View command details</button>}<button type="button" className="command-review" onClick={()=>open('command-history')}>View history</button></div></div>
+            <div className="command-status"><div className="command-status-heading"><strong>Latest Command Status</strong><Badge tone={commandTone(command)}>{command?.commandStatus || 'Unavailable'}</Badge></div><div className="command-detail"><span>Command ID: {command?.commandId||'—'}</span><span>Target State: <b>{command?.targetState?.toUpperCase()||'—'}</b></span></div><p className={failed(command)?'failed':''}><span className="orange-bullet"/>{statusProblem || commandMessage(command)}</p><div className="command-links">{command && <button type="button" className="btn command-action command-action-details" onClick={()=>reviewCommand(command.commandId)}><Icon name="info" size={14}/> Details <Icon name="chevron" className="action-chevron" size={14}/></button>}<button type="button" className="btn command-action" onClick={()=>open('command-history')}><Icon name="clock" size={14}/> History <Icon name="chevron" className="action-chevron" size={14}/></button></div></div>
           </section>
         </div>
       </div>

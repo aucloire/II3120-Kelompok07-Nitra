@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import IconButton from './components/IconButton';
 import App from './App';
 import Icon from './components/Icons';
 import { api, readSessionToken } from './api';
@@ -72,7 +73,7 @@ export default function AuthGate(){
   useEffect(()=>{if(DEMO||!readSessionToken())return;const ctrl=new AbortController();setChecking(true);setFailure('');api('/auth/me',{signal:ctrl.signal}).then(user=>{if(!ctrl.signal.aborted)setIdentity(user);}).catch(err=>{if(!ctrl.signal.aborted){if(err.status===401)logout('Please sign in again.');else setFailure(message(err));}}).finally(()=>{if(!ctrl.signal.aborted)setChecking(false);});return()=>ctrl.abort();},[retry]);
   useEffect(()=>{if(!identity)return;const expires=Number(sessionStorage.getItem(EXPIRY));if(!expires)return;const timer=setTimeout(()=>logout('Your session expired. Please sign in again.'),Math.max(0,expires-Date.now()));return()=>clearTimeout(timer);},[identity]);
   if(DEMO)return <App/>;
-  if(checking||failure)return <main className="auth-status"><p role="status">{failure||'Checking your session…'}</p>{failure&&<><button className="btn" onClick={()=>setRetry(x=>x+1)}>Retry</button><button className="btn" onClick={()=>logout()}>Sign out</button></>}</main>;
+  if(checking||failure)return <main className="auth-status"><p role="status">{failure||'Checking your session…'}</p>{failure&&<><IconButton label="Retry checking session" onClick={()=>setRetry(x=>x+1)}/><button className="btn" onClick={()=>logout()}>Sign out</button></>}</main>;
   if(!identity)return <AuthForm notice={notice} onLogin={user=>{setNotice('');setIdentity(user);}}/>;
   return <><App identity={identity} onLogout={()=>logout()} onInvitations={()=>setInvites(true)}/>{invites&&identity.role==='manager'&&<Invitations onClose={()=>setInvites(false)}/>}</>;
 }

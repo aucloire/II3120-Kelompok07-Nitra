@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import Dropdown from './Dropdown';
+import IconButton from './IconButton';
 import Modal, { ActionButton } from './Modal';
 import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import { nitraApi } from '../api';
@@ -161,7 +163,7 @@ export default function PondSettings({ pondId, role, demo, data, onClose, onSave
 
   return <Modal title={`${editable ? 'Edit' : 'View'} thresholds & context`} detail={`Configured limits and cultivation details for Pond ${pondId}.`} onClose={close} footer={footer} className="settings-modal">
     {loading && <p role="status">Loading pond settings…</p>}
-    {!loading && !draft && <ActionButton className="btn-secondary" onClick={() => setRetry(value => value + 1)}>Retry</ActionButton>}
+    {!loading && !draft && <IconButton label="Retry loading settings" onClick={() => setRetry(value => value + 1)}/>}
     {draft && <form id="pond-settings-form" className="settings-form" onSubmit={save}>
       <div className="settings-grid">
         {PARAMETERS.map(({ code, label, unit }) => <fieldset className="settings-threshold" key={code}>
@@ -177,7 +179,7 @@ export default function PondSettings({ pondId, role, demo, data, onClose, onSave
       <div className="settings-grid settings-context">
         <FeedingPicker dateOnly value={draft.context.stockingDate} disabled={!editable || saving} onChange={value => changeContext('stockingDate', value)}/>
         <div className="field"><span>Cultivation day</span><output className="readonly-value settings-doc">{day == null ? '—' : `Day ${day}`}</output></div>
-        <label className="field"><span>Cultivation stage</span><select value={draft.context.cultureStage} disabled={!editable || saving} onChange={event => changeContext('cultureStage', event.target.value)}><option value="">Not set</option>{draft.context.cultureStage && !STAGES.includes(draft.context.cultureStage) && <option value={draft.context.cultureStage}>{draft.context.cultureStage} (existing)</option>}{STAGES.map(stage => <option key={stage} value={stage}>{stage}</option>)}</select></label>
+        <Dropdown label="Cultivation stage" value={draft.context.cultureStage} disabled={!editable || saving} onChange={value => changeContext('cultureStage', value)} options={[{value: '', label: 'Not set'}, ...(draft.context.cultureStage && !STAGES.includes(draft.context.cultureStage) ? [{value: draft.context.cultureStage, label: `${draft.context.cultureStage} (existing)`}] : []), ...STAGES.map(stage => ({value: stage, label: stage}))]}/>
         <label className="field"><span>Biomass (kg)</span><input type="text" inputMode="decimal" value={draft.context.estimatedBiomassKg} placeholder="—" disabled={!editable || saving} onChange={event => changeContext('estimatedBiomassKg', event.target.value)}/></label>
         <label className="field"><span>Feeding frequency (per day)</span><input type="text" inputMode="numeric" maxLength={2} value={draft.context.feedingFrequencyPerDay} placeholder="—" disabled={!editable || saving} onChange={event => changeContext('feedingFrequencyPerDay', event.target.value)}/></label>
         <FeedingPicker value={draft.context.lastFeedingAt} disabled={!editable || saving} onChange={value => changeContext('lastFeedingAt', value)}/>

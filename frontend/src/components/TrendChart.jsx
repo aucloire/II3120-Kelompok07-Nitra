@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import IconButton from './IconButton';
 import { formatWib, formatThreshold } from '../api';
 
 const LABELS = { DO: 'Dissolved Oxygen', TEMPERATURE: 'Temperature', PH: 'pH', SALINITY: 'Salinity' };
@@ -108,7 +109,7 @@ export default function TrendChart({ demo = false, parameter, onParameter, range
         </div>
       </div>
       <div className="chart-space">
-        {error ? <div className="chart-empty" role="status">History unavailable. <button className="btn btn-secondary" onClick={onRetry}>Retry</button></div> : info ? <>
+        {error ? <div className="chart-empty" role="status">History unavailable. <IconButton label="Retry loading chart" onClick={onRetry}/></div> : info ? <>
           <div className="chart-param-caption">{SHORT[parameter]} {history?.[0]?.unit ? `(${history[0].unit})` : ''}</div>
           <svg className="trend-svg" viewBox="0 0 839 257" role="img" tabIndex={0} aria-label={`${LABELS[parameter]} history. Hover or drag to inspect readings; use arrow keys when focused.`} preserveAspectRatio="none" onPointerMove={inspectPointer} onPointerDown={event=>{event.preventDefault();if(event.pointerType!=='mouse')event.currentTarget.setPointerCapture(event.pointerId);inspectPointer(event);}} onPointerUp={event=>{if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);setInspection(null);}} onPointerLeave={()=>setInspection(null)} onPointerCancel={()=>setInspection(null)} onKeyDown={inspectKey} onBlur={()=>setInspection(null)}>
             <defs>

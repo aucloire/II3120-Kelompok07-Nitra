@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
+import Dropdown from './Dropdown';
+import IconButton from './IconButton';
 import { nitraApi, formatWib } from '../api';
 import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import { PARAMETERS, valueLabel } from './TreatmentLog';
@@ -62,9 +64,9 @@ export default function RecheckPicker({ pondId, action, performedAt, identity, d
   }
 
   return <section className="treatment-recheck">
-    <div className="treatment-section-heading"><h3>Water quality recheck</h3><button type="button" className="command-review" disabled={disabled || saving || !from} onClick={() => setRefresh(n => n + 1)}>Refresh</button></div>
-    <label className="field"><span>Parameter</span><select value={code} disabled={disabled || saving || !!action.alertParameterCode} onChange={e => {setCode(e.target.value);onSelection('');setRecorded(null);setInfo('');}}>{Object.entries(PARAMETERS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></label>
-    <label className="field"><span>Validated reading</span><select disabled={disabled || saving || !from || loading} value={selected?.readingId || ''} onChange={e => onSelection(e.target.value)}><option value="">{loading ? 'Loading readings…' : !from ? 'Set the treatment time first' : candidates.length ? 'Select a reading' : 'No eligible readings'}</option>{candidates.map(row => <option key={row.readingId} value={row.readingId}>{valueLabel(row.value, row.parameterCode)} · {formatWib(row.recordedAt)} · {row.sourceType}</option>)}</select></label>
+    <div className="treatment-section-heading"><h3>Water quality recheck</h3><IconButton label="Refresh readings" disabled={disabled || saving || !from || loading} onClick={() => setRefresh(n => n + 1)}/></div>
+    <Dropdown label="Parameter" value={code} disabled={disabled || saving || !!action.alertParameterCode} onChange={value => {setCode(value);onSelection('');setRecorded(null);setInfo('');}} options={Object.entries(PARAMETERS).map(([value, item]) => ({value, label: item.label}))}/>
+    <Dropdown label="Validated reading" disabled={disabled || saving || !from || loading} value={selected?.readingId || ''} onChange={onSelection} options={[{value: '', label: loading ? 'Loading readings…' : !from ? 'Set the treatment time first' : candidates.length ? 'Select a reading' : 'No eligible readings'}, ...candidates.map(row => ({value: row.readingId, label: `${valueLabel(row.value, row.parameterCode)} · ${formatWib(row.recordedAt)} · ${row.sourceType}`}))]}/>
     {selection && !selected && !loading && <p className="modal-note">The selected reading is no longer eligible. <button type="button" className="command-review" onClick={()=>onSelection('')}>Clear selection</button></p>}
     {error && <p className="form-error" role="alert">Unable to load readings: {error}</p>}
     {info && <p className="treatment-info" role="status">{info}</p>}
