@@ -20,30 +20,33 @@
       }
     },
     {
-      "type": "wokwi-potentiometer",
+      "type": "wokwi-slide-potentiometer",
       "id": "potDO",
       "top": 75,
-      "left": 410,
+      "left": 390,
       "attrs": {
-        "value": "650"
+        "value": "650",
+        "travelLength": "60"
       }
     },
     {
-      "type": "wokwi-potentiometer",
+      "type": "wokwi-slide-potentiometer",
       "id": "potPH",
       "top": 220,
-      "left": 410,
+      "left": 390,
       "attrs": {
-        "value": "500"
+        "value": "500",
+        "travelLength": "60"
       }
     },
     {
-      "type": "wokwi-potentiometer",
+      "type": "wokwi-slide-potentiometer",
       "id": "potSalinity",
       "top": 365,
-      "left": 410,
+      "left": 390,
       "attrs": {
-        "value": "430"
+        "value": "430",
+        "travelLength": "60"
       }
     },
     {
@@ -89,7 +92,7 @@
       "top": -175,
       "left": -295,
       "attrs": {
-        "text": "NITRA - ESP32 VIRTUAL WATER NODE"
+        "text": "NITRA - SENSOR INPUT DEMO (ESP32)"
       }
     },
     {
@@ -98,34 +101,34 @@
       "top": -134,
       "left": -295,
       "attrs": {
-        "text": "WOKWI SIMULATION / NOT PHYSICAL SENSOR"
+        "text": "SIMULATION ONLY - NOT CALIBRATED - NO HTTP"
       }
     },
     {
       "type": "wokwi-text",
       "id": "doLabel",
       "top": 85,
-      "left": 540,
+      "left": 555,
       "attrs": {
-        "text": "DO knob (virtual, GPIO34)"
+        "text": "DO virtual analog (not probe)"
       }
     },
     {
       "type": "wokwi-text",
       "id": "phLabel",
       "top": 230,
-      "left": 540,
+      "left": 555,
       "attrs": {
-        "text": "pH knob (virtual, GPIO35)"
+        "text": "pH virtual analog (not probe)"
       }
     },
     {
       "type": "wokwi-text",
       "id": "salLabel",
       "top": 375,
-      "left": 540,
+      "left": 555,
       "attrs": {
-        "text": "Salinity knob (virtual, GPIO32)"
+        "text": "EC/Sal virtual analog (not probe)"
       }
     },
     {
@@ -135,6 +138,45 @@
       "left": 425,
       "attrs": {
         "text": "DS18B20 virtual temperature"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "declineButton",
+      "top": 395,
+      "left": -60,
+      "attrs": {
+        "color": "blue",
+        "bounce": "0",
+        "key": "D",
+        "label": "Demo DO decline (D)"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "modeLabel",
+      "top": 465,
+      "left": -240,
+      "attrs": {
+        "text": "Press D to toggle 30-second simulated DO decline"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "connectionLabel",
+      "top": -205,
+      "left": -295,
+      "attrs": {
+        "text": "Physical concept: separate probe modules + signal-conditioning boards"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "probeLabel",
+      "top": 485,
+      "left": 300,
+      "attrs": {
+        "text": "Sliders simulate signals; real device needs DO/pH/EC probes"
       }
     }
   ],
@@ -261,6 +303,18 @@
     ],
     [
       "lowDoLed:C",
+      "esp32:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp32:D25",
+      "declineButton:1.l",
+      "green",
+      []
+    ],
+    [
+      "declineButton:2.l",
       "esp32:GND.1",
       "black",
       []

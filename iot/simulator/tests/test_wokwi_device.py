@@ -20,7 +20,9 @@ class WokwiDeviceContractTests(unittest.TestCase):
         self.assertEqual(self.parts["esp32"]["type"], "wokwi-esp32-devkit-v1")
         self.assertEqual(self.parts["waterTemp"]["type"], "wokwi-ds18b20")
         self.assertEqual(self.parts["oled"]["type"], "board-ssd1306")
-        self.assertEqual(sum(p["type"] == "wokwi-potentiometer" for p in self.diagram["parts"]), 3)
+        self.assertEqual(sum(p["type"] == "wokwi-slide-potentiometer" for p in self.diagram["parts"]), 3)
+        self.assertEqual(self.parts["declineButton"]["type"], "wokwi-pushbutton")
+        self.assertEqual(self.parts["declineButton"]["attrs"]["bounce"], "0")
 
     def test_analog_inputs_and_one_wire_i2c_have_correct_wiring(self):
         for pot, pin in (("potDO", "D34"), ("potPH", "D35"), ("potSalinity", "D32")):
@@ -47,6 +49,21 @@ class WokwiDeviceContractTests(unittest.TestCase):
             else:
                 self.assertNotIn(forbidden, self.firmware)
         self.assertIn("digitalWrite(PIN_DEMO_LED", self.firmware)
+        self.assertIn("syntheticDoDecline", self.firmware)
+        self.assertIn("PIN_DECLINE_BUTTON", self.firmware)
+        self.assertIn("oxygen_decline", self.firmware)
+
+    def test_demo_button_is_pullup_to_ground(self):
+        self.assertIn(("esp32:D25", "declineButton:1.l"), self.edges)
+        self.assertIn(("declineButton:2.l", "esp32:GND.1"), self.edges)
+        self.assertIn("pinMode(PIN_DECLINE_BUTTON, INPUT_PULLUP)", self.firmware)
+
+    def test_physical_concept_has_architecture_and_constraints(self):
+        concept = BASE.parent / "physical-concept"
+        self.assertTrue((concept / "architecture.svg").is_file())
+        instructions = (concept / "README.md").read_text(encoding="utf-8")
+        for required in ("DO", "pH", "EC", "kalibrasi", "belum dirakit"):
+            self.assertIn(required, instructions)
 
     def test_wiring_references_all_real_part_ids(self):
         for edge in self.diagram["connections"]:

@@ -1,8 +1,9 @@
 /*
  * Nitra virtual device in Wokwi (ESP32 demonstration only).
- * DO/pH/salinity are potentiometer positions, NOT physical water sensors.
+ * DO/pH/salinity are slide-potentiometer signals, NOT physical water sensors.
  * DS18B20 is itself emulated by Wokwi. No Wi-Fi, HTTP, physical sensing,
  * aerator command, timestamp claim, or operational AI in this firmware.
+ * The D-key demo ramps down synthetic DO without moving a real actuator.
  */
 #include <Arduino.h>
 #include <cmath>
@@ -17,6 +18,7 @@ constexpr int PIN_PH = 35;
 constexpr int PIN_SALINITY = 32;
 constexpr int PIN_TEMP = 4;
 constexpr int PIN_DEMO_LED = 2;
+constexpr int PIN_DECLINE_BUTTON = 25;
 constexpr int PIN_SDA = 21;
 constexpr int PIN_SCL = 22;
 constexpr float DEMO_DO_INDICATOR = 3.5f;  // demo only, NOT an aquaculture safety threshold
@@ -25,6 +27,15 @@ OneWire oneWire(PIN_TEMP);
 DallasTemperature temperatureSensor(&oneWire);
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 bool hasDisplay = false;
+bool declineMode = false;
+bool previousButtonPressed = false;
+unsigned long declineStartedMs = 0;
+
+// Test-only synthetic DO, not a measured water-quality trend or forecast.
+float syntheticDoDecline(unsigned long elapsedMs) {
+  float elapsedSeconds = elapsedMs / 1000.0f;
+  return constrain(6.60f - elapsedSeconds * 0.14f, 2.40f, 6.60f);
+}
 
 float dial(int pin, float low, float high) {
   // These are illustrative display scales, not real electrode calibration curves.
@@ -35,6 +46,7 @@ float dial(int pin, float low, float high) {
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_DEMO_LED, OUTPUT);
+  pinMode(PIN_DECLINE_BUTTON, INPUT_PULLUP);
   digitalWrite(PIN_DEMO_LED, LOW);
   analogReadResolution(12);
   Wire.begin(PIN_SDA, PIN_SCL);
@@ -53,7 +65,18 @@ void setup() {
 }
 
 void loop() {
-  float dissolvedOxygen = dial(PIN_DO, 1.0f, 9.0f);
+  // Wokwi button has bounce disabled. A physical button would need debounce.
+  bool buttonPressed = digitalRead(PIN_DECLINE_BUTTON) == LOW;
+  if (buttonPressed && !previousButtonPressed) {
+    declineMode = !declineMode;
+    if (declineMode) declineStartedMs = millis();
+    Serial.println(declineMode ? "DEMO: synthetic oxygen decline started" : "DEMO: manual slider restored");
+  }
+  previousButtonPressed = buttonPressed;
+
+  float dissolvedOxygen = declineMode
+      ? syntheticDoDecline(millis() - declineStartedMs)
+      : dial(PIN_DO, 1.0f, 9.0f);
   float ph = dial(PIN_PH, 6.4f, 8.8f);
   float salinity = dial(PIN_SALINITY, 5.0f, 40.0f);
   temperatureSensor.requestTemperatures();
@@ -65,15 +88,16 @@ void loop() {
   if (hasDisplay) {
     oled.clearDisplay();
     oled.setCursor(0, 0);
-    oled.println("NITRA - WOKWI SIM");
+    oled.println("NITRA VIRTUAL NODE");
     oled.print("DO: "); oled.print(dissolvedOxygen, 2); oled.println(" mg/L*");
     oled.print("pH: "); oled.println(ph, 2);
     oled.print("Temp: ");
     if (tempAvailable) oled.print(tempC, 1);
     else oled.print("N/A");
     oled.println(" C (SIM)");
-    oled.print("Sal: "); oled.print(salinity, 1); oled.println(" ppt*");
-    oled.println(demoLowDo ? "DEMO: DO LOW" : "DEMO: NORMAL");
+    oled.print("Sal*: "); oled.print(salinity, 1); oled.println(" ppt");
+    oled.println(declineMode ? "MODE: DO DECLINE" : "MODE: SLIDERS");
+    oled.println(demoLowDo ? "FLAG: LOW DO [SIM]" : "FLAG: NORMAL [SIM]");
     oled.display();
   }
 
@@ -81,6 +105,7 @@ void loop() {
   // no recordedAt (Wokwi has no independently validated wall clock).
   Serial.print("{\"kind\":\"nitra_wokwi_preview_v1\",\"sourceType\":\"simulation\",\"sourceIdentifier\":\"WOKWI-001\",\"uptimeMs\":");
   Serial.print(millis());
+  Serial.print(declineMode ? ",\"demoMode\":\"oxygen_decline\"" : ",\"demoMode\":\"manual_sliders\"");
   Serial.print(",\"measurements\":[{\"parameterCode\":\"DO\",\"value\":");
   Serial.print(dissolvedOxygen, 2);
   Serial.print(",\"unit\":\"mg/L\"},{\"parameterCode\":\"PH\",\"value\":");

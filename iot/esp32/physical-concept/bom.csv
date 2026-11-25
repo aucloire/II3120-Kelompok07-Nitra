@@ -1,0 +1,10 @@
+fungsi,contoh_komponen,status,catatan
+ESP32,ESP32 DevKit,direncanakan,cek board dan catu daya
+DO,probe DO + signal conditioning,belum dipilih,kalibrasi wajib
+pH,probe pH + signal conditioning,belum dipilih,buffer dan kalibrasi wajib
+Suhu,DS18B20 waterproof,simulasi Wokwi,konektor dan waterproofing perlu diuji
+EC,probe EC + conditioning,belum dipilih,cek rentang tambak payau dan konversi salinitas
+Display,SSD1306 128x64 OLED,simulasi Wokwi,cek I2C dan tegangan
+Enclosure,enclosure sealed target IP65,konsep,belum teruji
+Power,DC regulated supply sesuai lokasi,konsep,belum dihitung dan diuji
+Konektor,cable gland dan strain relief,konsep,tahan air sesuai instalasi
