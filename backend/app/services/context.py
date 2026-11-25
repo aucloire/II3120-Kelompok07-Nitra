@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Pond, PondContext
-from app.schemas.context import ContextPatch, WIB
+from app.schemas.context import WIB, ContextPatch
 
 
 def _pond(db: Session, pond_id: str) -> Pond:

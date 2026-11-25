@@ -2,9 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from test_auth_security import ROOT, login, manager, operator
 
 from app.models.invitations import RegistrationInvitation
-from test_auth_security import context, manager, operator, login, ROOT
 
 PASSWORD = "NewOperatorPassword123!"
 

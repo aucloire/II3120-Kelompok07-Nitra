@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
+from test_auth_security import manager, operator
 
 from app.models import AeratorCommand, Alert
-from test_auth_security import context, manager, operator
 
 ROOT = "/api/v1/notifications"
 COMMANDS = "/api/v1/ponds/P001/aerators/AER-001/commands"

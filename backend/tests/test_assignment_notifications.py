@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
+from test_auth_security import login, manager, operator
 
 from app.core.security import hash_password
 from app.models import AppUser
-from test_auth_security import context, login, manager, operator
 
 ROOT = "/api/v1/ponds/P001/actions"
 NOTIFICATIONS = "/api/v1/notifications"

@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     ActionEvent,
-    Alert,
-    AppUser,
     Aerator,
     AeratorCommand,
     AeratorCommandEvent,
+    Alert,
+    AppUser,
     Pond,
     TreatmentAction,
 )

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.context import ContextPatch, WIB
+from app.schemas.context import WIB, ContextPatch
 from app.services.context import _response
 
 

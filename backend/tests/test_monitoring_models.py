@@ -27,7 +27,8 @@ def test_core_tables_are_registered():
     assert set(inspect(engine).get_table_names()) == {
         "ponds", "devices", "readings", "measurements", "measurement_evidence", "thresholds", "alerts",
         "actions", "action_events", "pond_contexts", "predictions",
-        "aerators", "aerator_commands", "aerator_command_events", "app_users"
+        "aerators", "aerator_commands", "aerator_command_events", "app_users",
+        "registration_invitations", "notification_reads",
     }
     engine.dispose()
 

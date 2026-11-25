@@ -2,9 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from test_auth_security import manager, operator
 
 from app.models import ActionEvent, AeratorCommand, AeratorCommandEvent, TreatmentAction
-from test_auth_security import context, manager, operator
 
 ROOT = "/api/v1/ponds/P001/aerators/AER-001"
 

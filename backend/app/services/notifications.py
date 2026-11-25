@@ -5,7 +5,15 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
-from app.models import ActionEvent, AeratorCommand, AeratorCommandEvent, Alert, AppUser, Pond, TreatmentAction
+from app.models import (
+    ActionEvent,
+    AeratorCommand,
+    AeratorCommandEvent,
+    Alert,
+    AppUser,
+    Pond,
+    TreatmentAction,
+)
 from app.models.notifications import NotificationRead
 
 FEED_LIMIT = 100

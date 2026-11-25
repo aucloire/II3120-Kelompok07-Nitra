@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
+from test_auth_security import login, manager, operator
 
 from app.core.security import hash_password
 from app.models import AppUser
-from test_auth_security import context, manager, operator, login
 
 ROOT = "/api/v1/ponds/P001"
 

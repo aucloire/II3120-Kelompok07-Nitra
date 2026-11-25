@@ -5,7 +5,16 @@ from fastapi import HTTPException
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
-from app.models import ActionEvent, AeratorCommand, Alert, AppUser, Measurement, Pond, Reading, TreatmentAction
+from app.models import (
+    ActionEvent,
+    AeratorCommand,
+    Alert,
+    AppUser,
+    Measurement,
+    Pond,
+    Reading,
+    TreatmentAction,
+)
 from app.schemas.actions import ActionCreate, ActionUpdate
 from app.services.monitoring import _utc
 
