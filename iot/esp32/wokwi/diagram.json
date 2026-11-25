@@ -101,7 +101,7 @@
       "top": -134,
       "left": -295,
       "attrs": {
-        "text": "SIMULATION ONLY - NOT CALIBRATED - NO HTTP"
+        "text": "SIMULATION ONLY - HTTP via optional PRIVATE LOCAL RELAY"
       }
     },
     {
@@ -167,7 +167,7 @@
       "top": -205,
       "left": -295,
       "attrs": {
-        "text": "Physical concept: separate probe modules + signal-conditioning boards"
+        "text": "PRIVATE gateway needed for direct HTTP. Serial copy works for free browser."
       }
     },
     {

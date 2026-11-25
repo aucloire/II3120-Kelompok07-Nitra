@@ -1,8 +1,9 @@
 /*
  * Nitra virtual device in Wokwi (ESP32 demonstration only).
  * DO/pH/salinity are slide-potentiometer signals, NOT physical water sensors.
- * DS18B20 is itself emulated by Wokwi. No Wi-Fi, HTTP, physical sensing,
- * aerator command, timestamp claim, or operational AI in this firmware.
+ * DS18B20 is itself emulated by Wokwi. Optional HTTP sends *only* to a
+ * loopback-only Python relay through a PRIVATE Wokwi IoT Gateway. No API key,
+ * physical sensing, aerator command, device wall time, or operational AI.
  * The D-key demo ramps down synthetic DO without moving a real actuator.
  */
 #include <Arduino.h>
@@ -12,6 +13,14 @@
 #include <DallasTemperature.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+
+// Default OFF: the browser Public Gateway cannot reach your localhost.
+// Change to 1 only when using a PRIVATE Wokwi IoT Gateway + local relay.
+#define NITRA_RELAY_ENABLED 0
+#if NITRA_RELAY_ENABLED
+#include <WiFi.h>
+#include <HTTPClient.h>
+#endif
 
 constexpr int PIN_DO = 34;
 constexpr int PIN_PH = 35;
@@ -30,6 +39,10 @@ bool hasDisplay = false;
 bool declineMode = false;
 bool previousButtonPressed = false;
 unsigned long declineStartedMs = 0;
+#if NITRA_RELAY_ENABLED
+constexpr unsigned long RELAY_PERIOD_MS = 7500;
+unsigned long lastRelayAttemptMs = 0;
+#endif
 
 // Test-only synthetic DO, not a measured water-quality trend or forecast.
 float syntheticDoDecline(unsigned long elapsedMs) {
@@ -42,6 +55,51 @@ float dial(int pin, float low, float high) {
   float position = constrain(analogRead(pin) / 4095.0f, 0.0f, 1.0f);
   return low + (high - low) * position;
 }
+
+String previewFrame(float dissolvedOxygen, float ph, float salinity,
+                    bool tempAvailable, float tempC, bool declining,
+                    unsigned long uptime) {
+  // Device uptime is only for sequence tracking. Host relay creates recordedAt.
+  String output;
+  output.reserve(420);
+  output += "{\"kind\":\"nitra_wokwi_preview_v1\",\"sourceType\":\"simulation\",\"sourceIdentifier\":\"WOKWI-001\",\"uptimeMs\":";
+  output += String(uptime);
+  output += declining ? ",\"demoMode\":\"oxygen_decline\"" : ",\"demoMode\":\"manual_sliders\"";
+  output += ",\"measurements\":[{\"parameterCode\":\"DO\",\"value\":";
+  output += String(dissolvedOxygen, 2);
+  output += ",\"unit\":\"mg/L\"},{\"parameterCode\":\"PH\",\"value\":";
+  output += String(ph, 2);
+  output += ",\"unit\":null},{\"parameterCode\":\"SALINITY\",\"value\":";
+  output += String(salinity, 2);
+  output += ",\"unit\":\"ppt\"}";
+  if (tempAvailable) {
+    output += ",{\"parameterCode\":\"TEMPERATURE\",\"value\":";
+    output += String(tempC, 2);
+    output += ",\"unit\":\"\xC2\xB0" "C\"}";
+  }
+  output += "]}";
+  return output;
+}
+
+#if NITRA_RELAY_ENABLED
+void sendToLocalRelay(const String &preview) {
+  // This URL is available ONLY via Private Wokwi IoT Gateway; never put
+  // NITRA_SIMULATION_API_KEY in the sketch or call the backend directly.
+  if (WiFi.status() != WL_CONNECTED) return;
+  HTTPClient http;
+  http.setConnectTimeout(1500);
+  http.setTimeout(2500);
+  if (!http.begin("http://host.wokwi.internal:8765/telemetry")) {
+    Serial.println("NITRA RELAY: cannot open local gateway");
+    return;
+  }
+  http.addHeader("Content-Type", "application/json");
+  int status = http.POST(preview);
+  Serial.print("NITRA RELAY: HTTP status ");
+  Serial.println(status);  // 200 means relay accepted the frame, not field calibration.
+  http.end();
+}
+#endif
 
 void setup() {
   Serial.begin(115200);
@@ -62,6 +120,10 @@ void setup() {
     oled.display();
   }
   Serial.println("NITRA VIRTUAL DEVICE - all outputs are synthetic");
+#if NITRA_RELAY_ENABLED
+  WiFi.begin("Wokwi-GUEST", "", 6);
+  Serial.println("NITRA RELAY: PRIVATE gateway required; no backend secret in firmware");
+#endif
 }
 
 void loop() {
@@ -101,23 +163,15 @@ void loop() {
     oled.display();
   }
 
-  // Serial JSON is a preview, intentionally NOT the ingestion payload:
-  // no recordedAt (Wokwi has no independently validated wall clock).
-  Serial.print("{\"kind\":\"nitra_wokwi_preview_v1\",\"sourceType\":\"simulation\",\"sourceIdentifier\":\"WOKWI-001\",\"uptimeMs\":");
-  Serial.print(millis());
-  Serial.print(declineMode ? ",\"demoMode\":\"oxygen_decline\"" : ",\"demoMode\":\"manual_sliders\"");
-  Serial.print(",\"measurements\":[{\"parameterCode\":\"DO\",\"value\":");
-  Serial.print(dissolvedOxygen, 2);
-  Serial.print(",\"unit\":\"mg/L\"},{\"parameterCode\":\"PH\",\"value\":");
-  Serial.print(ph, 2);
-  Serial.print(",\"unit\":null},{\"parameterCode\":\"SALINITY\",\"value\":");
-  Serial.print(salinity, 2);
-  Serial.print(",\"unit\":\"ppt\"}");
-  if (tempAvailable) {
-    Serial.print(", {\"parameterCode\":\"TEMPERATURE\",\"value\":");
-    Serial.print(tempC, 2);
-    Serial.print(",\"unit\":\"\xC2\xB0" "C\"}");
+  // Preview stays sourceType=simulation. The host relay stamps the UTC time.
+  String preview = previewFrame(dissolvedOxygen, ph, salinity,
+                                tempAvailable, tempC, declineMode, millis());
+  Serial.println(preview);
+#if NITRA_RELAY_ENABLED
+  if (millis() - lastRelayAttemptMs >= RELAY_PERIOD_MS) {
+    lastRelayAttemptMs = millis();
+    sendToLocalRelay(preview);
   }
-  Serial.println("]}");
+#endif
   delay(1500);
 }

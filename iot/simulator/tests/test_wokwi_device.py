@@ -39,15 +39,18 @@ class WokwiDeviceContractTests(unittest.TestCase):
         self.assertEqual(self.parts["oneWirePullup"]["attrs"]["value"], "4700")
         self.assertEqual(self.parts["ledResistor"]["attrs"]["value"], "330")
 
-    def test_firmware_marks_virtual_output_and_does_not_send_http(self):
+    def test_firmware_marks_virtual_output_and_http_is_opt_in_only(self):
         for expected in (r'\"simulation\"', "WOKWI-001", "nitra_wokwi_preview_v1", "uptimeMs"):
             self.assertIn(expected, self.firmware)
-        for forbidden in ("HTTPClient", "http.POST", "https://", "recordedAt", "AeratorCommand", "WiFi.begin"):
-            # recordedAt appears in a *comment* about intentionally missing timestamp.
-            if forbidden == "recordedAt":
-                self.assertNotIn('\\"recordedAt\\"', self.firmware)
-            else:
-                self.assertNotIn(forbidden, self.firmware)
+        self.assertIn("#define NITRA_RELAY_ENABLED 0", self.firmware)
+        self.assertIn("#if NITRA_RELAY_ENABLED", self.firmware)
+        self.assertIn("http://host.wokwi.internal:8765/telemetry", self.firmware)
+        self.assertIn('WiFi.begin("Wokwi-GUEST"', self.firmware)
+        self.assertNotIn("NITRA_INGEST_API_KEY", self.firmware)
+        self.assertNotIn('"NITRA_SIMULATION_API_KEY"', self.firmware)
+        self.assertNotIn("http://localhost:8002", self.firmware)
+        self.assertNotIn('\\"recordedAt\\"', self.firmware)
+        self.assertNotIn("AeratorCommand", self.firmware)
         self.assertIn("digitalWrite(PIN_DEMO_LED", self.firmware)
         self.assertIn("syntheticDoDecline", self.firmware)
         self.assertIn("PIN_DECLINE_BUTTON", self.firmware)
