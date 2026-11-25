@@ -1,7 +1,17 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -13,6 +23,10 @@ class PondContext(Base):
         CheckConstraint(
             "estimated_biomass_kg IS NULL OR estimated_biomass_kg >= 0",
             name="ck_pond_contexts_biomass_nonnegative",
+        ),
+        CheckConstraint(
+            "feeding_frequency_per_day IS NULL OR feeding_frequency_per_day BETWEEN 0 AND 24",
+            name="ck_pond_contexts_feeding_frequency",
         ),
         CheckConstraint(
             "aerator_status IN ('unknown', 'on', 'off')",
@@ -28,6 +42,8 @@ class PondContext(Base):
         ForeignKey("ponds.id", ondelete="CASCADE"), primary_key=True
     )
     culture_stage: Mapped[str | None] = mapped_column(String(60))
+    stocking_date: Mapped[date | None] = mapped_column(Date)
+    feeding_frequency_per_day: Mapped[int | None] = mapped_column(Integer)
     estimated_biomass_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     last_feeding_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     aerator_status: Mapped[str] = mapped_column(

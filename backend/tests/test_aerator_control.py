@@ -86,6 +86,9 @@ def test_unconnected_demo_status_is_unknown_not_executed(context):
         "lastReportedAt": None,
         "confirmationLevel": "unavailable",
         "physicalStateVerified": False,
+        "isActive": True,
+        "latestCommand": None,
+        "recentCommands": [],
     }
 
 

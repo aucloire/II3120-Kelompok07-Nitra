@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Pond, PondContext
-from app.schemas.context import ContextPatch
+from app.schemas.context import WIB, ContextPatch
 
 
 def _pond(db: Session, pond_id: str) -> Pond:
@@ -24,10 +24,16 @@ def _utc(value: datetime | None) -> datetime | None:
 
 
 def _response(pond: Pond, context: PondContext | None) -> dict:
+    stocking_date = context.stocking_date if context else None
+    today = datetime.now(WIB).date()
+    cultivation_day = (today - stocking_date).days + 1 if stocking_date and stocking_date <= today else None
     return {
         "pondId": pond.id,
         "commodity": pond.commodity,
         "cultureStage": context.culture_stage if context else None,
+        "stockingDate": stocking_date,
+        "cultivationDay": cultivation_day,
+        "feedingFrequencyPerDay": context.feeding_frequency_per_day if context else None,
         "estimatedBiomassKg": (
             float(context.estimated_biomass_kg)
             if context and context.estimated_biomass_kg is not None

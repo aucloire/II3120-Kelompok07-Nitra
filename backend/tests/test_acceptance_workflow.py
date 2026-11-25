@@ -218,11 +218,12 @@ def test_ac03_treatment_and_manual_aerator_command(workflow):
     alerts = http.get(ROOT + "/ponds/P001/alerts", headers=operator).json()["alerts"]
     assert len(alerts) == 1
     alert_id = alerts[0]["alertId"]
+    operator_id = http.get(ROOT + "/auth/me", headers=operator).json()["userId"]
     task = http.post(
         ROOT + "/ponds/P001/actions", headers=manager,
         json={
             "decisionType": "recheck_first", "actionType": "recheck",
-            "alertId": alert_id, "assigneeId": "PET-002",
+            "alertId": alert_id, "assigneeId": operator_id,
         },
     )
     assert task.status_code == 201, task.text
@@ -236,15 +237,15 @@ def test_ac03_treatment_and_manual_aerator_command(workflow):
 
     base_path = ROOT + "/ponds/P001/aerators/AER-001"
     assert http.post(
-        base_path + "/commands", headers=operator,
-        json={"targetState": "on", "reason": "operator blocked"},
-    ).status_code == 403
+        base_path + "/commands",
+        json={"targetState": "on", "reason": "unauthenticated request"},
+    ).status_code == 401
     command_body = {
         "targetState": "on",
         "reason": "Manual acceptance-test request",
         "relatedActionId": action_id,
     }
-    command_headers = {**manager, "Idempotency-Key": "acceptance-aeration-command-1"}
+    command_headers = {**operator, "Idempotency-Key": "acceptance-aeration-command-1"}
     command = http.post(base_path + "/commands", headers=command_headers, json=command_body)
     assert command.status_code == 202, command.text
     command_id = command.json()["commandId"]
@@ -260,14 +261,28 @@ def test_ac03_treatment_and_manual_aerator_command(workflow):
     assert status["physicalStateVerified"] is False
     detail = http.get(base_path + f"/commands/{command_id}", headers=operator).json()
     assert detail["confirmationLevel"] == "unavailable"
+    assert detail["actor"]["userId"] == operator_id
+    assert detail["actor"]["role"] == "operator"
+    assert http.patch(
+        ROOT + f"/ponds/P001/actions/{action_id}", headers=operator,
+        json={"status": "completed", "performedAt": datetime.now(timezone.utc).isoformat()},
+    ).status_code == 409
 
+    with Session(engine) as db:
+        simulated_command = db.get(AeratorCommand, command_id)
+        simulated_command.command_status = "executed"
+        simulated_command.confirmation_level = "controller_reported"
+        db.add(AeratorCommandEvent(command_id=command_id, status="executed", actor_role="controller"))
+        db.commit()
+
+    performed_at = datetime.now(timezone.utc).isoformat()
     recheck = ingest(http, code="DO", value=5.0)
     assert recheck.status_code == 201
     complete = http.patch(
         ROOT + f"/ponds/P001/actions/{action_id}", headers=operator,
         json={
             "status": "completed",
-            "performedAt": datetime.now(timezone.utc).isoformat(),
+            "performedAt": performed_at,
             "recheckReadingId": recheck.json()["readingId"],
         },
     )
@@ -283,7 +298,7 @@ def test_ac03_treatment_and_manual_aerator_command(workflow):
     ]
     with Session(engine) as db:
         assert len(db.scalars(select(AeratorCommand)).all()) == 1
-        assert len(db.scalars(select(AeratorCommandEvent)).all()) == 1
+        assert len(db.scalars(select(AeratorCommandEvent)).all()) == 2
         assert len(db.scalars(select(ActionEvent)).all()) >= 3
 
 

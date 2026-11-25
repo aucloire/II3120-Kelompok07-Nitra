@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
+from app.api.v1.invitations import router as invitation_router
 from app.core.ingest_auth import require_bearer_user
 from app.core.security import create_access_token, verify_password
 from app.models.users import AppUser
@@ -30,3 +31,6 @@ def login(
 @router.get("/me", response_model=UserIdentity)
 def me(user: Annotated[AppUser, Depends(require_bearer_user)]) -> dict:
     return {"userId": user.id, "username": user.username, "role": user.role}
+
+
+router.include_router(invitation_router)

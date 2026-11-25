@@ -11,6 +11,8 @@ from app.models import (
     Aerator,
     AeratorCommand,
     AeratorCommandEvent,
+    Alert,
+    AppUser,
     Pond,
     TreatmentAction,
 )
@@ -85,6 +87,10 @@ def queue_aerator_command(
 
     now = datetime.now(timezone.utc)
     _expire_commands(db, aerator_id, now)
+    if payload.log_decision and payload.related_action_id is not None:
+        raise HTTPException(status_code=422, detail="Use either logDecision or relatedActionId")
+    if payload.alert_id is not None and not payload.log_decision:
+        raise HTTPException(status_code=422, detail="alertId requires logDecision")
 
     if idempotency_key is not None:
         existing = db.scalar(
@@ -94,10 +100,22 @@ def queue_aerator_command(
             )
         )
         if existing is not None:
+            original = db.scalar(select(AeratorCommandEvent).where(
+                AeratorCommandEvent.command_id == existing.id,
+                AeratorCommandEvent.status == "queued",
+            ).order_by(AeratorCommandEvent.id).limit(1))
+            action = db.get(TreatmentAction, existing.related_action_id) if existing.related_action_id else None
+            same_link = (
+                action is not None and action.decision_type == "confirm_aerator_command"
+                and action.alert_id == payload.alert_id
+            ) if payload.log_decision else existing.related_action_id == payload.related_action_id
             if (
                 existing.target_state != payload.target_state
                 or existing.reason != payload.reason
-                or existing.related_action_id != payload.related_action_id
+                or not same_link
+                or original is None
+                or original.actor_user_id != actor_user_id
+                or (actor_user_id is None and original.actor_role != actor_role)
             ):
                 raise HTTPException(status_code=409, detail="Idempotency key already used")
             db.commit()
@@ -121,6 +139,11 @@ def queue_aerator_command(
     if pending is not None:
         raise HTTPException(status_code=409, detail="Aerator already has an active command")
 
+    if payload.alert_id is not None:
+        alert = db.get(Alert, payload.alert_id)
+        if alert is None or alert.pond_id != pond_id:
+            raise HTTPException(status_code=422, detail="alertId must belong to pond")
+
     command = AeratorCommand(
         pond_id=pond_id,
         aerator_id=aerator_id,
@@ -135,6 +158,19 @@ def queue_aerator_command(
         expires_at=now + _command_ttl(),
     )
     try:
+        if payload.log_decision:
+            related_action = TreatmentAction(
+                pond_id=pond_id, decision_type="confirm_aerator_command",
+                action_type="aeration" if payload.target_state == "on" else "aeration_shutdown",
+                alert_id=payload.alert_id, notes=payload.reason, status="pending",
+            )
+            db.add(related_action)
+            db.flush()
+            command.related_action_id = related_action.id
+            db.add(ActionEvent(
+                action_id=related_action.id, event_type="created", status="pending",
+                actor_role=actor_role, actor_user_id=actor_user_id, notes=payload.reason,
+            ))
         db.add(command)
         db.flush()
         db.add(
@@ -164,8 +200,44 @@ def queue_aerator_command(
     return command
 
 
+def _command_record(command: AeratorCommand, event: AeratorCommandEvent | None, username: str | None) -> dict:
+    return {
+        "commandId": command.id,
+        "aeratorId": command.aerator_id,
+        "targetState": command.target_state,
+        "commandStatus": command.command_status,
+        "confirmationLevel": command.confirmation_level,
+        "relatedActionId": command.related_action_id,
+        "createdAt": _utc(command.created_at),
+        "updatedAt": _utc(command.updated_at),
+        "expiresAt": _utc(command.expires_at),
+        "reason": command.reason,
+        "actor": {"userId": event.actor_user_id, "username": username, "role": event.actor_role} if event else None,
+    }
+
+
+def _command_records(db: Session, commands: list[AeratorCommand]) -> list[dict]:
+    if not commands:
+        return []
+    events = db.execute(select(AeratorCommandEvent, AppUser.username)
+        .outerjoin(AppUser, AppUser.id == AeratorCommandEvent.actor_user_id)
+        .where(AeratorCommandEvent.command_id.in_([command.id for command in commands]),
+               AeratorCommandEvent.status == "queued")
+        .order_by(AeratorCommandEvent.id)).all()
+    actors = {}
+    for event, username in events:
+        actors.setdefault(event.command_id, (event, username))
+    return [_command_record(command, *actors.get(command.id, (None, None))) for command in commands]
+
+
 def get_aerator_status(db: Session, pond_id: str, aerator_id: str) -> dict:
     aerator = _require_aerator(db, pond_id, aerator_id)
+    if _expire_commands(db, aerator_id, datetime.now(timezone.utc)):
+        db.commit()
+    commands = list(db.scalars(select(AeratorCommand).where(
+        AeratorCommand.pond_id == pond_id, AeratorCommand.aerator_id == aerator_id,
+    ).order_by(AeratorCommand.created_at.desc(), AeratorCommand.id.desc()).limit(50)))
+    history = _command_records(db, commands)
     return {
         "aeratorId": aerator.id,
         "connectionStatus": aerator.connection_status,
@@ -174,6 +246,9 @@ def get_aerator_status(db: Session, pond_id: str, aerator_id: str) -> dict:
         if aerator.last_reported_at is not None else None,
         "confirmationLevel": aerator.confirmation_level,
         "physicalStateVerified": aerator.physical_state_verified,
+        "isActive": aerator.is_active,
+        "latestCommand": history[0] if history else None,
+        "recentCommands": history,
     }
 
 
@@ -193,14 +268,4 @@ def get_command_status(
     if _expire_commands(db, aerator_id, datetime.now(timezone.utc)):
         db.commit()
         db.refresh(command)
-    return {
-        "commandId": command.id,
-        "aeratorId": command.aerator_id,
-        "targetState": command.target_state,
-        "commandStatus": command.command_status,
-        "confirmationLevel": command.confirmation_level,
-        "relatedActionId": command.related_action_id,
-        "createdAt": _utc(command.created_at),
-        "updatedAt": _utc(command.updated_at),
-        "expiresAt": _utc(command.expires_at),
-    }
+    return _command_records(db, [command])[0]
