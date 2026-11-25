@@ -58,3 +58,30 @@ Parameter dievaluasi **independen** dengan split kronologis, pembatasan kebocora
 - Input backend kelak memerlukan `pond_id`, `parameter_code`, histori bersumber jelas, unit kanonis, timestamp timezone-aware, dan identitas reading sumber yang valid/fresh. Pembacaan simulasi tidak boleh diklaim berasal dari sensor fisik.
 - Penulisan prediksi operasional harus melalui service `backend/app/services/predictions.py::record_prediction()` setelah validasi dan otorisasi; **jangan** menulis langsung ke database dari eksperimen AI.
 - Kontrak lintas tim: [`docs/integration-contracts.md`](../docs/integration-contracts.md). Kontrak HTTP yang berlaku tetap OpenAPI/backend.
+
+## AI Shadow Inference & Model Compatibility
+
+Runner `ai/shadow_inference.py` menilai kecocokan histori telemetry terhadap metadata model penelitian, **tanpa menulis ke backend**. Install dependency `ai/requirements.txt`; ambil token melalui prosedur login di [`iot/README.md`](../iot/README.md), lalu jalankan dari root repository:
+
+```powershell
+python -m ai.shadow_inference telemetry `
+  --pond-id P001 --parameter DO --interval-minutes 5 `
+  --expected-source-type simulation --expected-source-id SIM-001 `
+  --model-dir ai/artifacts/forecasting/research-models `
+  --output ai/artifacts/forecasting/shadow-telemetry-do.json
+```
+
+Mode `telemetry` hanya melakukan GET histori per parameter dengan `NITRA_MONITORING_TOKEN`. Ia membandingkan kualitas input, 6 histori, interval, schema fitur, checksum artefak, satuan, basis timestamp, dan domain model. **Tidak ada `.joblib` yang di-load atau angka prediksi live yang dibuat**. Model Montería hourly 60-menit dengan timestamp sumber tanpa offset **tidak cocok** dengan telemetry ber-offset UTC dan biasanya 5-menit. Laporan selalu `shadowPrediction=null`, `predictionStatus=unavailable`, dan `deploymentEligible=false`.
+
+Eksperimen terpisah untuk **replay historis saja**, menggunakan CSV Montería byte-for-byte yang checksum-nya cocok dengan manifest hasil export lokal:
+
+```powershell
+python -m ai.shadow_inference replay `
+  --input ai/data/monteria_hourly.csv `
+  --model-dir ai/artifacts/forecasting/research-models `
+  --parameter DO --as-of 2024-05-24T20:00:00 `
+  --trusted-local-artifacts `
+  --output ai/artifacts/forecasting/shadow-replay-do.json
+```
+
+`--trusted-local-artifacts` harus dipakai **hanya** untuk `.joblib` yang kamu hasilkan sendiri di lokal: pickle/joblib berbahaya jika berasal dari pihak tak tepercaya. Nilai `shadowPrediction.predictedValueSourceScale` pada replay bukan mg/L yang terverifikasi atau hasil prediksi API. Kedua mode tidak memicu predictive alert, menyimpan prediksi, atau mengendalikan aerator. Tes otomatis: `python -m unittest discover -s ai/forecasting/tests -v`.
