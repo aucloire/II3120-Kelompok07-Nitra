@@ -1,0 +1,64 @@
+"""Static diagram/source contract checks; actual Wokwi execution is manual."""
+
+import json
+import unittest
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[2] / "esp32" / "wokwi"
+
+
+class WokwiDeviceContractTests(unittest.TestCase):
+    def setUp(self):
+        self.diagram = json.loads((BASE / "diagram.json").read_text(encoding="utf-8"))
+        self.parts = {p["id"]: p for p in self.diagram["parts"]}
+        self.edges = {tuple(link[:2]) for link in self.diagram["connections"]}
+        self.firmware = (BASE / "sketch.ino").read_text(encoding="utf-8")
+
+    def test_each_part_has_unique_id_and_supported_kind(self):
+        ids = [p["id"] for p in self.diagram["parts"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(self.parts["esp32"]["type"], "wokwi-esp32-devkit-v1")
+        self.assertEqual(self.parts["waterTemp"]["type"], "wokwi-ds18b20")
+        self.assertEqual(self.parts["oled"]["type"], "board-ssd1306")
+        self.assertEqual(sum(p["type"] == "wokwi-potentiometer" for p in self.diagram["parts"]), 3)
+
+    def test_analog_inputs_and_one_wire_i2c_have_correct_wiring(self):
+        for pot, pin in (("potDO", "D34"), ("potPH", "D35"), ("potSalinity", "D32")):
+            self.assertIn((pot + ":SIG", "esp32:" + pin), self.edges)
+            self.assertIn(("esp32:3V3", pot + ":VCC"), self.edges)
+            self.assertIn(("esp32:GND.1", pot + ":GND"), self.edges)
+        for edge in (("esp32:D4", "waterTemp:DQ"),
+                     ("oneWirePullup:1", "waterTemp:DQ"),
+                     ("oneWirePullup:2", "esp32:3V3"),
+                     ("esp32:D21", "oled:SDA"),
+                     ("esp32:D22", "oled:SCL"),
+                     ("esp32:D2", "ledResistor:1")):
+            self.assertIn(edge, self.edges)
+        self.assertEqual(self.parts["oneWirePullup"]["attrs"]["value"], "4700")
+        self.assertEqual(self.parts["ledResistor"]["attrs"]["value"], "330")
+
+    def test_firmware_marks_virtual_output_and_does_not_send_http(self):
+        for expected in (r'\"simulation\"', "WOKWI-001", "nitra_wokwi_preview_v1", "uptimeMs"):
+            self.assertIn(expected, self.firmware)
+        for forbidden in ("HTTPClient", "http.POST", "https://", "recordedAt", "AeratorCommand", "WiFi.begin"):
+            # recordedAt appears in a *comment* about intentionally missing timestamp.
+            if forbidden == "recordedAt":
+                self.assertNotIn('\\"recordedAt\\"', self.firmware)
+            else:
+                self.assertNotIn(forbidden, self.firmware)
+        self.assertIn("digitalWrite(PIN_DEMO_LED", self.firmware)
+
+    def test_wiring_references_all_real_part_ids(self):
+        for edge in self.diagram["connections"]:
+            self.assertEqual(len(edge), 4)
+            self.assertIn(edge[0].split(":")[0], self.parts)
+            self.assertIn(edge[1].split(":")[0], self.parts)
+
+    def test_required_libraries_declared(self):
+        libraries = (BASE / "libraries.txt").read_text(encoding="utf-8")
+        for library in ("OneWire", "DallasTemperature", "Adafruit GFX Library", "Adafruit SSD1306"):
+            self.assertIn(library, libraries)
+
+
+if __name__ == "__main__":
+    unittest.main()

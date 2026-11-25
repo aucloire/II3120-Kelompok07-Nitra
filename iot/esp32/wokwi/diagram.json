@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "author": "Nitra / II3120 - virtual demonstration",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp32",
+      "top": 40,
+      "left": 95,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-ds18b20",
+      "id": "waterTemp",
+      "top": -90,
+      "left": 305,
+      "attrs": {
+        "temperature": "29.1"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "potDO",
+      "top": 75,
+      "left": 410,
+      "attrs": {
+        "value": "650"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "potPH",
+      "top": 220,
+      "left": 410,
+      "attrs": {
+        "value": "500"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "potSalinity",
+      "top": 365,
+      "left": 410,
+      "attrs": {
+        "value": "430"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -145,
+      "left": -125,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "oneWirePullup",
+      "top": -28,
+      "left": 335,
+      "attrs": {
+        "value": "4700"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "lowDoLed",
+      "top": 310,
+      "left": -70,
+      "attrs": {
+        "color": "red",
+        "label": "Demo DO Low"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "ledResistor",
+      "top": 225,
+      "left": -55,
+      "attrs": {
+        "value": "330"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "projectLabel",
+      "top": -175,
+      "left": -295,
+      "attrs": {
+        "text": "NITRA - ESP32 VIRTUAL WATER NODE"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "sourceLabel",
+      "top": -134,
+      "left": -295,
+      "attrs": {
+        "text": "WOKWI SIMULATION / NOT PHYSICAL SENSOR"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "doLabel",
+      "top": 85,
+      "left": 540,
+      "attrs": {
+        "text": "DO knob (virtual, GPIO34)"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "phLabel",
+      "top": 230,
+      "left": 540,
+      "attrs": {
+        "text": "pH knob (virtual, GPIO35)"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "salLabel",
+      "top": 375,
+      "left": 540,
+      "attrs": {
+        "text": "Salinity knob (virtual, GPIO32)"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "tempLabel",
+      "top": -85,
+      "left": 425,
+      "attrs": {
+        "text": "DS18B20 virtual temperature"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp32:3V3",
+      "waterTemp:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp32:GND.1",
+      "waterTemp:GND",
+      "black",
+      []
+    ],
+    [
+      "esp32:D4",
+      "waterTemp:DQ",
+      "green",
+      []
+    ],
+    [
+      "oneWirePullup:1",
+      "waterTemp:DQ",
+      "green",
+      []
+    ],
+    [
+      "oneWirePullup:2",
+      "esp32:3V3",
+      "red",
+      []
+    ],
+    [
+      "esp32:3V3",
+      "potDO:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp32:GND.1",
+      "potDO:GND",
+      "black",
+      []
+    ],
+    [
+      "potDO:SIG",
+      "esp32:D34",
+      "green",
+      []
+    ],
+    [
+      "esp32:3V3",
+      "potPH:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp32:GND.1",
+      "potPH:GND",
+      "black",
+      []
+    ],
+    [
+      "potPH:SIG",
+      "esp32:D35",
+      "green",
+      []
+    ],
+    [
+      "esp32:3V3",
+      "potSalinity:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp32:GND.1",
+      "potSalinity:GND",
+      "black",
+      []
+    ],
+    [
+      "potSalinity:SIG",
+      "esp32:D32",
+      "green",
+      []
+    ],
+    [
+      "esp32:3V3",
+      "oled:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp32:GND.1",
+      "oled:GND",
+      "black",
+      []
+    ],
+    [
+      "esp32:D21",
+      "oled:SDA",
+      "blue",
+      []
+    ],
+    [
+      "esp32:D22",
+      "oled:SCL",
+      "yellow",
+      []
+    ],
+    [
+      "esp32:D2",
+      "ledResistor:1",
+      "green",
+      []
+    ],
+    [
+      "ledResistor:2",
+      "lowDoLed:A",
+      "green",
+      []
+    ],
+    [
+      "lowDoLed:C",
+      "esp32:GND.1",
+      "black",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
