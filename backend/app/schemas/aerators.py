@@ -13,6 +13,9 @@ class AeratorCommandCreate(BaseModel):
         default=None, alias="relatedActionId", min_length=1, max_length=36
     )
 
+    log_decision: bool = Field(default=False, alias="logDecision")
+    alert_id: str | None = Field(default=None, alias="alertId", min_length=1, max_length=36)
+
     @field_validator("reason")
     @classmethod
     def clean_reason(cls, value: str) -> str:
@@ -30,16 +33,13 @@ class CommandAccepted(BaseModel):
     createdAt: datetime
 
 
-class AeratorStatus(BaseModel):
-    aeratorId: str
-    connectionStatus: Literal["unknown", "connected", "disconnected"]
-    reportedState: Literal["unknown", "on", "off"]
-    lastReportedAt: datetime | None
-    confirmationLevel: Literal["unavailable", "controller_reported", "physical_verified"]
-    physicalStateVerified: bool
+class CommandActor(BaseModel):
+    userId: str | None
+    username: str | None
+    role: str
 
 
-class CommandStatus(BaseModel):
+class CommandAudit(BaseModel):
     commandId: str
     aeratorId: str
     targetState: Literal["on", "off"]
@@ -49,3 +49,21 @@ class CommandStatus(BaseModel):
     createdAt: datetime
     updatedAt: datetime
     expiresAt: datetime
+    reason: str
+    actor: CommandActor | None
+
+
+class AeratorStatus(BaseModel):
+    aeratorId: str
+    connectionStatus: Literal["unknown", "connected", "disconnected"]
+    reportedState: Literal["unknown", "on", "off"]
+    lastReportedAt: datetime | None
+    confirmationLevel: Literal["unavailable", "controller_reported", "physical_verified"]
+    physicalStateVerified: bool
+    isActive: bool = True
+    latestCommand: CommandAudit | None = None
+    recentCommands: list[CommandAudit] = Field(default_factory=list)
+
+
+class CommandStatus(CommandAudit):
+    pass

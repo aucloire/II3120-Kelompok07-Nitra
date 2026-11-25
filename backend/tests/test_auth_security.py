@@ -102,7 +102,7 @@ def test_invalid_password_and_missing_user_do_not_log_in(context):
     assert login(http, "admin", MANAGER_PASSWORD).status_code == 200
 
 
-def test_operator_cannot_modify_threshold_or_queue_aerator(context):
+def test_operator_can_queue_aerator_but_cannot_modify_threshold(context):
     http, _ = context
     headers = operator(http)
     assert http.get(ROOT + "/ponds", headers=headers).status_code == 200
@@ -111,10 +111,17 @@ def test_operator_cannot_modify_threshold_or_queue_aerator(context):
         json={"thresholds": [{"parameterCode": "DO", "minValue": 4}]},
     )
     assert response.status_code == 403
-    assert http.post(
+    command = http.post(
         ROOT + "/ponds/P001/aerators/AER-001/commands", headers=headers,
-        json={"targetState": "on", "reason": "operator must not send command"},
-    ).status_code == 403
+        json={"targetState": "on", "reason": "Operator requests aeration", "logDecision": True},
+    )
+    assert command.status_code == 202, command.text
+    status = http.get(ROOT + "/ponds/P001/aerators/AER-001/status", headers=manager(http)).json()
+    assert status["latestCommand"]["commandId"] == command.json()["commandId"]
+    assert status["latestCommand"]["actor"]["username"] == "petugas"
+    assert status["latestCommand"]["actor"]["role"] == "operator"
+    assert status["latestCommand"]["relatedActionId"] is not None
+    assert status["reportedState"] == "unknown"
     assert http.post(
         ROOT + "/ponds/P001/actions", headers=headers,
         json={"decisionType": "recheck_first", "actionType": "recheck"},
@@ -224,7 +231,9 @@ def test_role_change_uses_database_not_stale_role_claim(context):
         ROOT + "/ponds/P001/aerators/AER-001/commands", headers=headers,
         json={"targetState": "on", "reason": "must be forbidden"},
     )
-    assert result.status_code == 403
+    assert result.status_code == 202
+    assert http.patch(ROOT + "/ponds/P001/thresholds", headers=headers,
+                      json={"thresholds": [{"parameterCode": "DO", "minValue": 4}]}).status_code == 403
 
 
 def test_iot_key_bound_to_registered_device(context, monkeypatch):

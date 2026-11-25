@@ -130,7 +130,7 @@ class AeratorCommandEvent(Base):
             name="ck_aerator_command_events_status",
         ),
         CheckConstraint(
-            "actor_role IN ('manager_key', 'manager', 'system', 'controller')",
+            "actor_role IN ('manager_key', 'manager', 'operator', 'system', 'controller')",
             name="ck_aerator_command_events_actor_role",
         ),
     )

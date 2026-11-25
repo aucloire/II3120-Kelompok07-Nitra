@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nitraApi, formatWib, safeNumber, readSessionToken, formatThreshold } from './api';
 import { demoPonds, makeDemoData } from './demo';
 import Icon from './components/Icons';
@@ -10,6 +10,17 @@ import pondContour from './assets/pond-contour.svg';
 
 const DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
 const AERATOR_ID = 'AER-001';
+const inFlight = command => ['queued', 'dispatched'].includes(command?.commandStatus);
+const failed = command => ['failed', 'expired'].includes(command?.commandStatus);
+const commandTone = command => failed(command) ? 'danger' : command?.commandStatus === 'executed' ? (command.confirmationLevel === 'physical_verified' ? 'success' : 'neutral') : command ? 'warning' : 'neutral';
+const actorLabel = command => command?.actor ? `${command.actor.username || command.actor.userId || 'Development key'} · ${command.actor.role.replaceAll('_', ' ')}` : '—';
+const commandMessage = command => {
+  if (!command) return 'No command recorded';
+  if (command.commandStatus === 'expired') return 'Command expired; execution not confirmed';
+  if (command.commandStatus === 'failed') return 'Execution failed; check the device';
+  if (command.commandStatus === 'executed') return command.confirmationLevel === 'physical_verified' ? 'Physically verified' : 'Controller reported; physical state unverified';
+  return command.commandStatus === 'dispatched' ? 'Dispatched; awaiting execution' : 'Queued; awaiting controller';
+};
 const CODES = ['DO', 'TEMPERATURE', 'PH', 'SALINITY'];
 const LABELS = { DO: 'Dissolved Oxygen (DO)', TEMPERATURE: 'Water Temperature', PH: 'Water pH', SALINITY: 'Salinity' };
 const UNITS = { DO: 'mg/L', TEMPERATURE: '°C', PH: '', SALINITY: 'ppt' };
@@ -60,7 +71,7 @@ function MetricCard({ code, data }) {
   );
 }
 
-function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, onFieldCheck, onDemoStatus, ponds, selectPond, data, form, setForm, command, role }) {
+function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, onFieldCheck, onDemoStatus, ponds, selectPond, data, form, setForm, command, role, canControl, retryCommand, openHistory, reviewCommand, statusProblem }) {
   if (!modal) return null;
   const target = modal.target || 'on';
   const modalFooter = (action, actionLabel, disabled = false, secondary = 'Cancel') => <><ActionButton className="btn-secondary" onClick={close}>{secondary}</ActionButton><ActionButton className="btn-primary" disabled={pending || disabled} onClick={action}>{pending ? 'Submitting…' : actionLabel}</ActionButton></>;
@@ -68,24 +79,43 @@ function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, 
   if (modal.type === 'pond') return <Modal title="Select a pond" detail="Available ponds for this dashboard." onClose={close}>
     <div className="pond-options">{ponds.map(pond => <button className="pond-option" key={pond.pondId} onClick={() => { selectPond(pond.pondId); close(); }}><span className="pond-option-dot"/><span>{pond.pondId} · {pond.pondName}</span></button>)}{!ponds.length&&<p>No ponds available.</p>}</div>
   </Modal>;
-  if (modal.type === 'authorize') return <Modal title={`Authorize aerator ${target === 'on' ? 'activation' : 'shutdown'}`} detail={`Pond ${modal.pondId}  ·  Aerator ${AERATOR_ID}`} onClose={close} footer={modalFooter(onAuthorize, `Authorize & Send ${target.toUpperCase()}`, !form.reason.trim() || (!DEMO && role !== 'manager'))}>
-    <p className="modal-explain">Your approval will log the decision and submit the {target.toUpperCase()} command.</p>
-    <label className="field"><span>Reason</span><input value={form.reason} onChange={e => setForm({...form,reason:e.target.value})} maxLength="500" placeholder="Reason for the aerator command" /></label>
-    {!DEMO && role !== 'manager' && <p className="modal-note"><Icon name="lock" size={13}/> A manager session is required to submit commands.</p>}
-    {feedback}
+  if (modal.type === 'command-target') return <Modal title="Request aerator state" detail={`Pond ${modal.pondId} · ${AERATOR_ID}`} onClose={close} footer={<ActionButton className="btn-secondary" onClick={close}>Cancel</ActionButton>}>
+    <p className="modal-explain">Current state is unknown. Choose the requested state explicitly.</p>
+    <div className="command-target-options"><ActionButton className="btn-primary" icon="bolt-white" disabled={!canControl} onClick={()=>retryCommand('on')}>Turn ON</ActionButton><ActionButton className="btn-secondary" disabled={!canControl} onClick={()=>retryCommand('off')}>Turn OFF</ActionButton></div>
   </Modal>;
-  if (modal.type === 'command') {
-    const status = command?.commandStatus || 'queued';
-    const isFailed = ['failed','expired'].includes(status);
-    const isDone = status === 'executed';
-    const verified = command?.confirmationLevel === 'physical_verified';
-    return <Modal title={isFailed?'Aerator command failed':isDone? (verified?'Aerator execution verified':'Aerator command executed') : (command?.targetState==='off'?'Shutdown command queued':'Command queued')}
-      detail={isFailed?`The device did not confirm execution. Check AER-001 before retrying.`:isDone? (verified?`Physical state verified for AER-001.`:`Controller reported execution. Physical state is not verified.`) : `AER-001: waiting for controller status. The requested state is not yet confirmed.`} onClose={close}
-      footer={DEMO && !isDone && !isFailed ? <><ActionButton className="btn-secondary" onClick={()=>onDemoStatus('executed')}>Simulate execution</ActionButton><ActionButton className="btn-secondary" onClick={()=>onDemoStatus('failed')}>Simulate failure</ActionButton></> : <ActionButton className="btn-primary" onClick={close}>{isFailed?'Review & Dismiss':'Done'}</ActionButton>}>
-      <div className="command-modal-status"><Badge tone={isFailed?'danger':isDone?'success':'warning'}>{status}</Badge><span>{command?.commandId || '—'} · Target state {command?.targetState?.toUpperCase()||'—'}</span></div>
-      {!DEMO && <p className="modal-note">Command state is refreshed from the backend. A queued command does not confirm physical activation.</p>}{feedback}
+  if (modal.type === 'authorize') {
+    const actual = readingFor(data, 'DO');
+    const threshold = thresholdFor(data, 'DO')?.minValue;
+    const valid = actual?.validationStatus === 'valid' && actual?.freshnessStatus === 'fresh' && Number.isFinite(actual?.value);
+    const low = valid && threshold != null && actual.value < threshold;
+    const forecast = forecastFor(data, 'DO');
+    const risk = data.alerts.some(a => a.status === 'active' && a.parameterCode === 'DO') || (forecast?.predictionStatus === 'valid' && forecast?.riskStatus === 'warning' && (DEMO || new Date(forecast.targetAt).getTime() > Date.now()));
+    return <Modal title={`Confirm aerator ${target === 'on' ? 'activation' : 'shutdown'}`} detail={`Pond ${modal.pondId}  ·  Aerator ${AERATOR_ID}`} onClose={close} footer={modalFooter(onAuthorize, `Confirm & Send ${target.toUpperCase()}`, !form.reason.trim() || !canControl)}>
+      <p className="modal-explain">Confirm this command to record your decision and request the {target.toUpperCase()} state.</p>
+      {target === 'off' && (low || risk || !valid || threshold == null) && <p className="aerator-warning" role="alert">{low ? 'Dissolved oxygen is below the configured minimum.' : risk ? 'An active dissolved oxygen warning requires review.' : 'Current dissolved oxygen safety cannot be established.'} Check pond conditions and follow your operating procedure before shutting down aeration.</p>}
+      {data.aerator?.connectionStatus !== 'connected' && <p className="modal-note">Controller connection is not confirmed. A command request does not guarantee execution; check the equipment locally if needed.</p>}
+      <label className="field"><span>Reason</span><input value={form.reason} disabled={pending} onChange={e => setForm({...form,reason:e.target.value})} maxLength="500" placeholder="Reason for the aerator command" /></label>
+      {!canControl && <p className="modal-note"><Icon name="lock" size={13}/> {statusProblem || 'Control unavailable while another command is active or the device status is unavailable.'}</p>}
+      {feedback}
     </Modal>;
   }
+  if (modal.type === 'command') {
+    const isFailed = failed(command);
+    const isDone = command?.commandStatus === 'executed';
+    const verified = command?.confirmationLevel === 'physical_verified';
+    const title = !command ? 'Command details unavailable' : command.commandStatus === 'expired' ? 'Aerator command expired' : isFailed ? 'Aerator command failed' : isDone ? (verified ? 'Aerator execution verified' : 'Aerator command executed') : command?.commandStatus === 'dispatched' ? 'Command dispatched' : 'Command queued';
+    return <Modal title={title} detail={commandMessage(command)} onClose={close}
+      footer={DEMO && command && inFlight(command) ? <><ActionButton className="btn-secondary" onClick={()=>onDemoStatus('executed')}>Simulate execution</ActionButton><ActionButton className="btn-secondary" onClick={()=>onDemoStatus('failed')}>Simulate failure</ActionButton></> : <><ActionButton className={isFailed ? 'btn-secondary' : 'btn-primary'} onClick={close}>Done</ActionButton>{isFailed && <ActionButton className="btn-primary" disabled={!canControl} onClick={()=>retryCommand(command.targetState)}>Retry command</ActionButton>}</>}>
+      <div className="command-modal-status"><Badge tone={commandTone(command)}>{command?.commandStatus || 'Unavailable'}</Badge><span>Target state {command?.targetState?.toUpperCase() || '—'}</span></div>
+      <dl className="command-audit"><dt>Command ID</dt><dd>{command?.commandId || '—'}</dd><dt>Requested by</dt><dd>{actorLabel(command)}</dd><dt>Requested at (WIB)</dt><dd>{formatWib(command?.createdAt)}</dd><dt>Updated at (WIB)</dt><dd>{formatWib(command?.updatedAt)}</dd><dt>Expires at (WIB)</dt><dd>{formatWib(command?.expiresAt)}</dd><dt>Reason</dt><dd>{command?.reason || '—'}</dd></dl>
+      {statusProblem && <p className="form-error" role="alert">{statusProblem}</p>}
+      <button type="button" className="command-review" onClick={openHistory}>View command history</button>
+    </Modal>;
+  }
+  if (modal.type === 'command-history') return <Modal title="Aerator command history" detail={`Pond ${modal.pondId} · ${AERATOR_ID} · Latest 50 commands`} onClose={close} footer={<ActionButton className="btn-primary" onClick={close}>Done</ActionButton>}>
+    {statusProblem && <p className="form-error" role="alert">{statusProblem}</p>}
+    <div className="command-history">{(data.aerator?.recentCommands || []).map(item => <button type="button" key={item.commandId} className="command-history-item" onClick={()=>reviewCommand(item.commandId)}><span className="command-history-heading"><strong>Turn {item.targetState.toUpperCase()}</strong><Badge tone={commandTone(item)}>{item.commandStatus}</Badge></span><span>{actorLabel(item)}</span><span>{formatWib(item.createdAt)} WIB</span><span className="command-history-reason">{item.reason}</span></button>)}{!data.aerator?.recentCommands?.length && <p className="modal-note">No command history available.</p>}</div>
+  </Modal>;
   if (modal.type === 'field') return <Modal title="Assign field check" detail={`Ask field staff to verify the dissolved oxygen reading at Pond ${modal.pondId}.`} onClose={close} footer={modalFooter(onFieldCheck,'Assign Field Check',true)}>
     <label className="field"><span>Assigned to</span><div className="readonly-value">Field Staff</div></label>
     <p className="modal-note">Requires approval: backend has no staff directory to select a valid assignee ID. Assignment is not sent until this workflow is designed.</p>
@@ -118,10 +148,18 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const [form, setForm] = useState({ reason: '', actionType: 'recheck', notes: '' });
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
-  const [command, setCommand] = useState(null);
-  useEffect(() => { setCommand(null); }, [pondId]);
+  const [aeratorSnapshot, setAeratorSnapshot] = useState(null);
+  const [aeratorRefresh, setAeratorRefresh] = useState(0);
+  const [submission, setSubmission] = useState(null);
+  const submitLock = useRef(false);
+  const requestRef = useRef(null);
+  const statusSnapshot = aeratorSnapshot?.pondId === pondId ? aeratorSnapshot : null;
+  const aeratorStatus = DEMO ? snapshot.aerator : statusSnapshot?.value;
+  const statusProblem = DEMO ? '' : statusSnapshot?.error || (!statusSnapshot?.value ? 'Aerator status unavailable.' : '');
+  const command = aeratorStatus?.latestCommand || null;
+  const canControl = Boolean(pondId && (DEMO || ['manager','operator'].includes(role)) && aeratorStatus?.isActive !== false && aeratorStatus && !statusProblem && !inFlight(command));
   const [refresh, setRefresh] = useState(0);
-  const data = DEMO ? snapshot : { ...(snapshotKey === pondId ? snapshot : INITIAL), history: historyKey === `${pondId}/${parameter}/${range}` ? snapshot.history : [] };
+  const data = { ...(DEMO ? snapshot : { ...(snapshotKey === pondId ? snapshot : INITIAL), history: historyKey === `${pondId}/${parameter}/${range}` ? snapshot.history : [] }), aerator: aeratorStatus || null };
   const pond = ponds.find(p => p.pondId === pondId);
 
   useEffect(() => {
@@ -160,7 +198,6 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         actions: nitraApi.actions(pondId, controller.signal),
         devices: nitraApi.devices(pondId, controller.signal),
         context: nitraApi.context(pondId, controller.signal),
-        aerator: nitraApi.aerator(pondId, AERATOR_ID, controller.signal),
       };
       const keys = Object.keys(loaders);
       const results = await Promise.allSettled(Object.values(loaders));
@@ -218,24 +255,31 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   }, [pondId, parameter, range, refresh]);
 
   useEffect(() => {
-    if (DEMO || !pondId || !command?.commandId || !['queued','dispatched'].includes(command.commandStatus)) return;
-    let disposed = false;
-    const timer = setInterval(async () => {
+    if (DEMO || !pondId) return;
+    const controller = new AbortController();
+    let timer;
+    const poll = async () => {
       try {
-        const updated = await nitraApi.command(pondId, AERATOR_ID, command.commandId);
-        if (!disposed) { setCommand(updated); if (!['queued','dispatched'].includes(updated.commandStatus)) setRefresh(v => v + 1); }
-      } catch {}
-    }, 5000);
-    return () => { disposed = true; clearInterval(timer); };
-  }, [pondId, command?.commandId, command?.commandStatus]);
+        const value = await nitraApi.aerator(pondId, AERATOR_ID, controller.signal);
+        if (!controller.signal.aborted) setAeratorSnapshot({pondId, value, error: ''});
+      } catch (err) {
+        if (!controller.signal.aborted) setAeratorSnapshot(previous => ({pondId, value: previous?.pondId === pondId ? previous.value : null, error: err.message}));
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(poll, 5000);
+      }
+    };
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [pondId, aeratorRefresh]);
 
   const open = useCallback((type, extra = {}) => {
     setProblem('');
+    requestRef.current = null;
     setForm({ reason: '', actionType:'recheck', notes:'' });
     setModal({type, pondId, ...extra});
   }, [pondId]);
   const close = useCallback(() => { if (!pending) {setModal(null);setProblem('');} }, [pending]);
-  const reload = useCallback(() => setRefresh(v => v + 1), []);
+  const reload = useCallback(() => { setRefresh(v => v + 1); setAeratorRefresh(v => v + 1); }, []);
   const onSettingsSaved = ({ thresholds, context }) => {
     setData(previous => ({
       ...previous,
@@ -246,28 +290,33 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   };
 
   const onAuthorize = async () => {
-    if (!form.reason.trim() || pending) return;
-    const target = modal?.target || 'on';
+    if (!form.reason.trim() || pending || submitLock.current || !canControl || modal?.pondId !== pondId) return;
+    const target = modal.target || 'on';
+    const reason = form.reason.trim();
+    const alertId = data.alerts.find(a => a.status === 'active' && a.parameterCode === 'DO')?.alertId;
+    const signature = JSON.stringify({target, reason});
+    if (requestRef.current?.signature !== signature) requestRef.current = {signature, key:crypto.randomUUID(), body:{targetState:target, reason, logDecision:true, ...(alertId ? {alertId} : {})}};
+    const {body, key} = requestRef.current;
+    submitLock.current = true;
     setPending(true); setProblem('');
     try {
       if (DEMO) {
-        const fake = {commandId:'DEMO-CMD-002', commandStatus:'queued', targetState:target, confirmationLevel:'unavailable'};
-        setCommand(fake);
+        const now = new Date().toISOString();
+        const fake = {commandId:`DEMO-${key}`, commandStatus:'queued', targetState:target, confirmationLevel:'unavailable', createdAt:now, updatedAt:now, reason, actor:{username:'Demo manager',role:'manager'}};
+        setData(previous => ({...previous, aerator:{...previous.aerator, latestCommand:fake, recentCommands:[fake,...(previous.aerator.recentCommands || [])]}}));
+        setModal({type:'command', pondId, commandId:fake.commandId});
       } else {
-        let actionId;
-        if (target === 'on') {
-          const a = await nitraApi.createAction(pondId, {
-            decisionType: 'approve_aeration', actionType: 'aeration', notes: form.reason,
-            ...(data.alerts.find(a => a.status === 'active' && a.parameterCode === 'DO')?.alertId ? {alertId:data.alerts.find(a => a.status === 'active' && a.parameterCode === 'DO').alertId}:{}),
-          });
-          actionId = a.actionId;
-        }
-        const result = await nitraApi.queueCommand(pondId, AERATOR_ID, {targetState:target, reason:form.reason, ...(actionId?{relatedActionId:actionId}:{})}, crypto.randomUUID());
-        setCommand(result);
+        const result = await nitraApi.queueCommand(pondId, AERATOR_ID, body, key);
+        const accepted = {...result, reason, confirmationLevel:'unavailable'};
+        setSubmission({pondId, value:accepted});
+        setAeratorSnapshot(previous => ({pondId, value:{...previous?.value, latestCommand:accepted, recentCommands:[accepted,...(previous?.value?.recentCommands || []).filter(item => item.commandId !== accepted.commandId)]}, error:''}));
+        setModal({type:'command', pondId, commandId:result.commandId});
+        reload();
       }
-      setModal({type:'command', pondId});
-      if (!DEMO) reload();
-    } catch (e) {setProblem(e.message);} finally {setPending(false);}
+    } catch (e) {
+      setProblem(e.status ? e.message : 'Command outcome unavailable. Check command history before retrying.');
+      setAeratorRefresh(v => v+1);
+    } finally { submitLock.current = false; setPending(false); }
   };
   const onSaveManual = async () => {
     setPending(true); setProblem('');
@@ -277,7 +326,13 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       if (!DEMO) reload();
     } catch (e) {setProblem(e.message);} finally {setPending(false);}
   };
-  const onDemoStatus = status => setCommand(cmd => ({...cmd, commandStatus:status, confirmationLevel:status==='executed'?'controller_reported':'unavailable'}));
+  const onDemoStatus = status => setData(previous => {
+    const aerator = previous.aerator;
+    const updated = {...aerator.latestCommand, commandStatus:status, updatedAt:new Date().toISOString(), confirmationLevel:status==='executed'?'controller_reported':'unavailable'};
+    return {...previous, aerator:{...aerator, latestCommand:updated, recentCommands:aerator.recentCommands.map(item=>item.commandId===updated.commandId?updated:item), ...(status==='executed'?{reportedState:updated.targetState, confirmationLevel:'controller_reported', physicalStateVerified:false}:{})}};
+  });
+  const reviewCommand = commandId => { setProblem(''); setModal({type:'command',pondId,commandId}); };
+  const selectedCommand = modal?.commandId ? data.aerator?.recentCommands?.find(item=>item.commandId===modal.commandId) || (submission?.pondId===pondId && submission.value.commandId===modal.commandId ? submission.value : null) : command;
 
   const readingDo = readingFor(data, 'DO');
   const predictionDo = forecastFor(data,'DO');
@@ -290,9 +345,9 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const lastSync = data.devices.map(d=>d.lastSeenAt).filter(Boolean).sort().at(-1);
   const hasFreshIotData = data.devices.some(d => d.isActive && d.dataFreshnessStatus === 'fresh' && d.statusBasis === 'iot_reading_activity');
   const gatewayLabel = DEMO ? 'ESP32 Gateway: Demo' : hasFreshIotData ? 'Sensor telemetry: Recent' : data.devices.some(d=>d.dataFreshnessStatus==='stale') ? 'Sensor telemetry: Stale' : 'Sensor telemetry: Unavailable';
-  const reportState = data.aerator?.reportedState || 'unknown';
-  const aeratorConnected = data.aerator?.connectionStatus === 'connected';
-  const aeratorConnectionLabel = data.aerator?.connectionStatus === 'connected' ? 'Connected' : data.aerator?.connectionStatus === 'disconnected' ? 'Disconnected' : 'Unknown';
+  const reportState = statusProblem ? 'unknown' : data.aerator?.reportedState || 'unknown';
+  const aeratorConnected = !statusProblem && data.aerator?.connectionStatus === 'connected';
+  const aeratorConnectionLabel = statusProblem ? 'Unavailable' : data.aerator?.connectionStatus === 'connected' ? 'Connected' : data.aerator?.connectionStatus === 'disconnected' ? 'Disconnected' : 'Unknown';
   const postTreatmentRisk = data.recommendations.find(r=>r.actionType==='evaluate_aeration');
   const periodLabel = DEMO ? '13 November 2026' : formatWib(new Date(), { day:'numeric', month:'long', year:'numeric' });
   const titlePond = pond?.pondName || 'Select pond';
@@ -336,21 +391,21 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         <div className="right-column">
           <section className="panel support-panel"><div className="support-kicker"><span className="support-icon"><Icon name="bolt" size={18}/></span><strong>AI Decision Support</strong><Badge tone="soft">{data.predictions.some(f=>f.predictionStatus==='valid' && (DEMO || (f.targetAt && new Date(f.targetAt).getTime()>Date.now()))) ? 'Rule-based + AI' : 'Rule-based · AI unavailable'}</Badge></div>
             <h2>{showRisk ? 'Re-check DO & prepare aeration' : 'Review water quality status'}</h2>
-            <ul className="support-reasons">{showRisk ? <><li>{validPredictedRisk ? `Projected DO drops to ${safeNumber(predictionDo.predictedValue)} mg/L within ${predictionDo.horizonMinutes} minutes.` : 'An active water-quality alert requires review.'}</li><li>{postTreatmentRisk?.reason||'Verify the measured value and assess the need for aeration.'}</li></>:<><li>{data.recommendations[0]?.description || 'No decision-support recommendation currently available.'}</li><li>Operational actions require manager authorization.</li></>}</ul>
-            <div className="support-buttons"><ActionButton className="btn-primary" icon="bolt-white" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('authorize',{target:'on'})}>Log Decision &amp; Activate Aerator</ActionButton><ActionButton className="btn-secondary" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('field')}>Assign Field Check</ActionButton></div>
+            <ul className="support-reasons">{showRisk ? <><li>{validPredictedRisk ? `Projected DO drops to ${safeNumber(predictionDo.predictedValue)} mg/L within ${predictionDo.horizonMinutes} minutes.` : 'An active water-quality alert requires review.'}</li><li>{postTreatmentRisk?.reason||'Verify the measured value and assess the need for aeration.'}</li></>:<><li>{data.recommendations[0]?.description || 'No decision-support recommendation currently available.'}</li><li>Operational actions require manual confirmation.</li></>}</ul>
+            <div className="support-buttons"><ActionButton className="btn-primary" icon="bolt-white" disabled={!canControl || pending || reportState==='on'} onClick={()=>open('authorize',{target:'on'})}>Log Decision &amp; Activate Aerator</ActionButton><ActionButton className="btn-secondary" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('field')}>Assign Field Check</ActionButton></div>
           </section>
           <section className="panel aerator-panel"><div className="aerator-heading"><span className="aerator-icon"><Icon name="power" size={18}/></span><div><h2>Aerator {AERATOR_ID}</h2><small>Last updated: {formatWib(data.aerator?.lastReportedAt, {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB</small></div><Badge tone={aeratorConnected?'success':'neutral'}>{aeratorConnectionLabel}</Badge></div>
-            <div className="aerator-state"><div><strong>Current State</strong><Badge tone={reportState==='unknown'?'neutral':data.aerator?.physicalStateVerified?(reportState==='on'?'success':'neutral'):'warning'} dot={false}>{reportState==='unknown'?'Unknown':`${reportState.toUpperCase()} · ${data.aerator?.physicalStateVerified?'Verified':'Unverified'}`}</Badge><small><Icon name="lock" size={12}/> Manual manager authorization required</small></div><button className={`switch ${reportState==='on'?'is-on':''}`} role="switch" aria-checked={reportState==='on'} aria-label="Request aerator state change" disabled={!pondId || reportState==='unknown' || (!DEMO && role!=='manager')} onClick={()=>open('authorize',{target:reportState==='on'?'off':'on'})}><span/></button></div>
-            <div className="command-status"><div className="command-status-heading"><strong>Latest Command Status</strong><Badge tone={command?.commandStatus==='executed'?'success':command?.commandStatus==='failed'?'danger':command?'warning':'neutral'}>{command?.commandStatus || 'Unavailable'}</Badge></div><div className="command-detail"><span>Command ID: {command?.commandId||'—'}</span><span>Target State: <b>{command?.targetState?.toUpperCase()||'—'}</b></span></div><p className={command?.commandStatus==='failed'?'failed':''}><span className="orange-bullet"/>{command ? (command.commandStatus==='executed' ? (command.confirmationLevel==='physical_verified'?'Physically verified':'Controller reported; verify physical state') : command.commandStatus==='failed'?'Execution failed':`Command ${command.commandStatus}; awaiting confirmation`) : 'No command submitted in this session'}</p>{command && <button className="command-review" onClick={()=>setModal({type:'command',pondId})}>View command details</button>}</div>
+            <div className="aerator-state"><div><strong>Current State</strong><Badge tone={reportState==='unknown'?'neutral':data.aerator?.physicalStateVerified?(reportState==='on'?'success':'neutral'):'warning'} dot={false}>{reportState==='unknown'?'Unknown':`${reportState.toUpperCase()} · ${data.aerator?.physicalStateVerified?'Verified':'Unverified'}`}</Badge><small><Icon name="lock" size={12}/> Manual confirmation required</small></div>{reportState==='unknown' ? <button type="button" className="btn btn-secondary aerator-target" disabled={!canControl || pending} onClick={()=>open('command-target')}>Set state</button> : <button className={`switch ${reportState==='on'?'is-on':''}`} role="switch" aria-checked={reportState==='on'} aria-label="Request aerator state change" disabled={!canControl || pending} onClick={()=>open('authorize',{target:reportState==='on'?'off':'on'})}><span/></button>}</div>
+            <div className="command-status"><div className="command-status-heading"><strong>Latest Command Status</strong><Badge tone={commandTone(command)}>{command?.commandStatus || 'Unavailable'}</Badge></div><div className="command-detail"><span>Command ID: {command?.commandId||'—'}</span><span>Target State: <b>{command?.targetState?.toUpperCase()||'—'}</b></span></div><p className={failed(command)?'failed':''}><span className="orange-bullet"/>{statusProblem || commandMessage(command)}</p><div className="command-links">{command && <button type="button" className="command-review" onClick={()=>reviewCommand(command.commandId)}>View command details</button>}<button type="button" className="command-review" onClick={()=>open('command-history')}>View history</button></div></div>
           </section>
         </div>
       </div>
       <section className="panel log-panel"><div className="log-title"><h2>Treatment &amp; evaluation log</h2><ActionButton className="btn-secondary" icon="plus" onClick={()=>open('manual')} disabled={!pondId || (!DEMO && role!=='manager')}>Record Manual Action</ActionButton></div>
         <div className="log-scroll"><table><thead><tr><th>Action ID</th><th>Timestamp (WIB)</th><th>Trigger Type</th><th>Decision / Command</th><th>Executor / Status</th><th>Post-Treatment Impact</th></tr></thead><tbody>
-          {data.actions.length ? data.actions.map(a => <tr key={a.actionId}><td className="action-id">{a.actionId}</td><td>{formatWib(a.createdAt)}</td><td>{alertsById.get(a.alertId)?.alertType==='actual'?'Actual Alert':a.alertId?'Predictive Alert': 'Manual Action'}</td><td className="action-decision">{a.actionType==='aeration'?`Turn ON Aerator ${a.aeratorId||AERATOR_ID}`:a.actionType==='recheck'?'Field Sensor Recheck':a.actionType?.replaceAll('_',' ')||a.decisionType?.replaceAll('_',' ')||'—'}</td><td>{a.status?.replaceAll('_',' ')||'—'}</td><td className={a.evaluationStatus==='improved'?'improved':''}>{a.evaluationStatus==='improved'&&a.evaluationBeforeValue!=null&&a.evaluationAfterValue!=null ? `DO improved ${safeNumber(a.evaluationBeforeValue)} → ${safeNumber(a.evaluationAfterValue)} mg/L` : a.evaluationStatus==='pending'?'Pending evaluation':a.evaluationStatus==='unavailable'?'Evaluation unavailable':a.evaluationStatus||'—'}</td></tr>) : <tr><td colSpan="6" className="empty-row">{loading?'Loading treatment history…':'No treatment actions recorded for this pond.'}</td></tr>}
+          {data.actions.length ? data.actions.map(a => <tr key={a.actionId}><td className="action-id">{a.actionId}</td><td>{formatWib(a.createdAt)}</td><td>{alertsById.get(a.alertId)?.alertType==='actual'?'Actual Alert':a.alertId?'Predictive Alert': 'Manual Action'}</td><td className="action-decision">{a.actionType==='aeration'?`Turn ON Aerator ${a.aeratorId||AERATOR_ID}`:a.actionType==='aeration_shutdown'?`Turn OFF Aerator ${a.aeratorId||AERATOR_ID}`:a.actionType==='recheck'?'Field Sensor Recheck':a.actionType?.replaceAll('_',' ')||a.decisionType?.replaceAll('_',' ')||'—'}</td><td>{a.aeratorCommandId && data.aerator?.recentCommands?.find(c=>c.commandId===a.aeratorCommandId) ? <button type="button" className="log-command" onClick={()=>reviewCommand(a.aeratorCommandId)}>{actorLabel(data.aerator.recentCommands.find(c=>c.commandId===a.aeratorCommandId))} · {data.aerator.recentCommands.find(c=>c.commandId===a.aeratorCommandId).commandStatus}</button> : a.status?.replaceAll('_',' ')||'—'}</td><td className={a.evaluationStatus==='improved'?'improved':''}>{a.evaluationStatus==='improved'&&a.evaluationBeforeValue!=null&&a.evaluationAfterValue!=null ? `DO improved ${safeNumber(a.evaluationBeforeValue)} → ${safeNumber(a.evaluationAfterValue)} mg/L` : a.evaluationStatus==='pending'?'Pending evaluation':a.evaluationStatus==='unavailable'?'Evaluation unavailable':a.evaluationStatus||'—'}</td></tr>) : <tr><td colSpan="6" className="empty-row">{loading?'Loading treatment history…':'No treatment actions recorded for this pond.'}</td></tr>}
         </tbody></table></div>
       </section>
     </main>
-    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onSaveManual={onSaveManual} onFieldCheck={()=>{}} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={command} role={role}/>}
+    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onSaveManual={onSaveManual} onFieldCheck={()=>{}} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
   </div>;
 }
