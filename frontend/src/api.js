@@ -1,0 +1,73 @@
+/** Nitrá REST API client. No sample readings are used by this module. */
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+
+/**
+ * Authentication UI is pending Figma approval. A separately authenticated shell
+ * may populate sessionStorage with a short-lived token for this prototype.
+ */
+export function readSessionToken() {
+  try { return sessionStorage.getItem('nitra_access_token'); } catch { return null; }
+}
+
+export class ApiError extends Error {
+  constructor(message, status) { super(message); this.name = 'ApiError'; this.status = status; }
+}
+
+export async function api(path, { method = 'GET', body, signal, headers = {} } = {}) {
+  const token = readSessionToken();
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    signal,
+    cache: 'no-store',
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const payload = await response.json();
+      detail = typeof payload.detail === 'string' ? payload.detail : '';
+    } catch { /* A non-JSON response is still handled below. */ }
+    throw new ApiError(detail || (response.status === 401 ? 'Sign-in required to view live pond information.' : `Request failed (${response.status}).`), response.status);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+const pondPath = (pondId) => `/ponds/${encodeURIComponent(pondId)}`;
+const aeratorPath = (pondId, aeratorId) => `${pondPath(pondId)}/aerators/${encodeURIComponent(aeratorId)}`;
+
+export const nitraApi = {
+  me: (signal) => api('/auth/me', { signal }),
+  ponds: (signal) => api('/ponds', { signal }),
+  latestReadings: (id, signal) => api(`${pondPath(id)}/readings/latest`, { signal }),
+  readings: (id, code, from, signal) => api(`${pondPath(id)}/readings?parameterCode=${encodeURIComponent(code)}&from=${encodeURIComponent(from)}&limit=100`, { signal }),
+  predictions: (id, signal) => api(`${pondPath(id)}/predictions/latest`, { signal }),
+  alerts: (id, signal) => api(`${pondPath(id)}/alerts?status=active`, { signal }),
+  recommendations: (id, signal) => api(`${pondPath(id)}/recommendations`, { signal }),
+  thresholds: (id, signal) => api(`${pondPath(id)}/thresholds`, { signal }),
+  context: (id, signal) => api(`${pondPath(id)}/context`, { signal }),
+  devices: (id, signal) => api(`${pondPath(id)}/devices/status`, { signal }),
+  actions: (id, signal) => api(`${pondPath(id)}/actions?limit=50`, { signal }),
+  aerator: (id, aeratorId, signal) => api(`${aeratorPath(id, aeratorId)}/status`, { signal }),
+  command: (id, aeratorId, commandId, signal) => api(`${aeratorPath(id, aeratorId)}/commands/${encodeURIComponent(commandId)}`, { signal }),
+  createAction: (id, body) => api(`${pondPath(id)}/actions`, { method: 'POST', body }),
+  updateAction: (id, actionId, body) => api(`${pondPath(id)}/actions/${encodeURIComponent(actionId)}`, { method: 'PATCH', body }),
+  queueCommand: (id, aeratorId, body, idempotencyKey) => api(`${aeratorPath(id, aeratorId)}/commands`, {
+    method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey },
+  }),
+};
+
+export function formatWib(value, options = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour12: false, ...options }).format(date);
+}
+
+export function safeNumber(value, decimals = 1) {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(decimals) : '—';
+}
