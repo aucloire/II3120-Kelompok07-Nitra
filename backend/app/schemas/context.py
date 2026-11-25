@@ -1,8 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+WIB = timezone(timedelta(hours=7))
 
 
 class ContextPatch(BaseModel):
@@ -10,6 +13,10 @@ class ContextPatch(BaseModel):
 
     commodity: str | None = Field(default=None, min_length=1, max_length=60)
     culture_stage: str | None = Field(default=None, alias="cultureStage", min_length=1, max_length=60)
+    stocking_date: date | None = Field(default=None, alias="stockingDate")
+    feeding_frequency_per_day: int | None = Field(
+        default=None, alias="feedingFrequencyPerDay", ge=0, le=24, strict=True
+    )
     estimated_biomass_kg: Decimal | None = Field(
         default=None, alias="estimatedBiomassKg", ge=0, max_digits=10, decimal_places=2
     )
@@ -25,6 +32,13 @@ class ContextPatch(BaseModel):
             value = value.strip()
             if not value:
                 raise ValueError("Value must not be blank")
+        return value
+
+    @field_validator("stocking_date")
+    @classmethod
+    def validate_stocking_date(cls, value: date | None) -> date | None:
+        if value is not None and value > datetime.now(WIB).date():
+            raise ValueError("stockingDate must not be in the future")
         return value
 
     @field_validator("last_feeding_at")
@@ -51,6 +65,9 @@ class ContextResponse(BaseModel):
     pondId: str
     commodity: str | None
     cultureStage: str | None
+    stockingDate: date | None
+    cultivationDay: int | None
+    feedingFrequencyPerDay: int | None
     estimatedBiomassKg: float | None
     lastFeedingAt: datetime | None
     aeratorStatus: Literal["unknown", "on", "off"]

@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { formatWib } from '../api';
+import { formatWib, formatThreshold } from '../api';
 
 const LABELS = { DO: 'Dissolved Oxygen', TEMPERATURE: 'Temperature', PH: 'pH', SALINITY: 'Salinity' };
 const SHORT = { DO: 'DO', TEMPERATURE: 'Temperature', PH: 'pH', SALINITY: 'Salinity' };
@@ -121,12 +121,12 @@ export default function TrendChart({ demo = false, parameter, onParameter, range
               <rect x="35" y={info.toY(info.threshold)} width={info.right-info.x0} height={Math.max(0,info.y1-info.toY(info.threshold))} fill="#fbe9e0" opacity=".62" />
               <line x1="35" x2={info.right} y1={info.toY(info.threshold)} y2={info.toY(info.threshold)} stroke="#bf7e69" strokeWidth="1" strokeDasharray="5 5" />
               <rect x="42" y={info.toY(info.threshold)-25} width="137" height="21" rx="4" fill="#fff0e7" />
-              <text x="48" y={info.toY(info.threshold)-10} fontSize="10" fill="#955038">Safe threshold {info.threshold.toFixed(1)} {threshold?.unit||''}</text>
+              <text x="48" y={info.toY(info.threshold)-10} fontSize="10" fill="#955038">Safe threshold {formatThreshold(info.threshold)} {threshold?.unit||''}</text>
             </>}
             {Number.isFinite(info.upperThreshold) && <>
               <rect x="35" y={info.y0} width={info.right-info.x0} height={Math.max(0,info.toY(info.upperThreshold)-info.y0)} fill="#fbe9e0" opacity=".62"/>
               <line x1="35" x2={info.right} y1={info.toY(info.upperThreshold)} y2={info.toY(info.upperThreshold)} stroke="#bf7e69" strokeDasharray="5 5"/>
-              <text x="48" y={Math.max(12,info.toY(info.upperThreshold)-5)} fontSize="10" fill="#955038">Upper limit {info.upperThreshold.toFixed(1)} {threshold?.unit||''}</text>
+              <text x="48" y={Math.max(12,info.toY(info.upperThreshold)-5)} fontSize="10" fill="#955038">Upper limit {formatThreshold(info.upperThreshold)} {threshold?.unit||''}</text>
             </>}
             <path fill="none" stroke="#2a7288" strokeWidth="2.5" strokeLinecap="round" d={info.curve} strokeLinejoin="round" />
             {!info.predictionPoint && <circle cx={info.last.x} cy={info.last.y} r="4" fill="#2b7288" stroke="#fff" strokeWidth="1.6" />}

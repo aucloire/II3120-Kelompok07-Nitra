@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { nitraApi, formatWib, safeNumber, readSessionToken } from './api';
+import { nitraApi, formatWib, safeNumber, readSessionToken, formatThreshold } from './api';
 import { demoPonds, makeDemoData } from './demo';
 import Icon from './components/Icons';
 import TrendChart from './components/TrendChart';
+import Modal, { ActionButton } from './components/Modal';
+import PondSettings from './components/PondSettings';
 import waterDrop from './assets/nitra-water-drop.svg';
 import pondContour from './assets/pond-contour.svg';
 
@@ -29,9 +31,9 @@ function ThresholdText({ threshold, code }) {
   if (!threshold) return 'Target not configured';
   const unit = threshold.unit ? ` ${threshold.unit}` : '';
   const lo = threshold.minValue, hi = threshold.maxValue;
-  if (lo != null && hi != null) return `Target: ${safeNumber(lo)}–${safeNumber(hi)}${unit}`;
-  if (lo != null) return `Target: ≥ ${safeNumber(lo)}${unit}`;
-  if (hi != null) return `Target: ≤ ${safeNumber(hi)}${unit}`;
+  if (lo != null && hi != null) return `Target: ${formatThreshold(lo)}–${formatThreshold(hi)}${unit}`;
+  if (lo != null) return `Target: ≥ ${formatThreshold(lo)}${unit}`;
+  if (hi != null) return `Target: ≤ ${formatThreshold(hi)}${unit}`;
   return `Target not configured for ${code}`;
 }
 
@@ -58,26 +60,6 @@ function MetricCard({ code, data }) {
   );
 }
 
-function Modal({ title, detail, children, onClose, footer, className = '' }) {
-  useEffect(() => {
-    const handler = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-  return <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-label={title} className={`modal ${className}`}>
-      <div className="modal-titlebar"><h2>{title}</h2><button className="icon-button modal-x" aria-label="Close dialog" onClick={onClose}><Icon name="x"/></button></div>
-      {detail && <p className="modal-detail">{detail}</p>}
-      <div className="modal-content">{children}</div>
-      {footer && <div className="modal-footer">{footer}</div>}
-    </div>
-  </div>;
-}
-
-function ActionButton({ children, onClick, disabled, className = '', icon }) {
-  return <button type="button" className={`btn ${className}`} onClick={onClick} disabled={disabled}>{icon&&<Icon name={icon} size={icon==='bolt-white'?16:15}/>} {children}</button>;
-}
-
 function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, onFieldCheck, onDemoStatus, ponds, selectPond, data, form, setForm, command, role }) {
   if (!modal) return null;
   const target = modal.target || 'on';
@@ -85,14 +67,6 @@ function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, 
   const feedback = problem ? <p role="alert" className="form-error">{problem}</p> : null;
   if (modal.type === 'pond') return <Modal title="Select a pond" detail="Available ponds for this dashboard." onClose={close}>
     <div className="pond-options">{ponds.map(pond => <button className="pond-option" key={pond.pondId} onClick={() => { selectPond(pond.pondId); close(); }}><span className="pond-option-dot"/><span>{pond.pondId} · {pond.pondName}</span></button>)}{!ponds.length&&<p>No ponds available.</p>}</div>
-  </Modal>;
-  if (modal.type === 'thresholds') return <Modal title="Edit thresholds & context" detail={`Configured limits and cultivation details for Pond ${modal.pondId}.`} onClose={close} footer={<ActionButton className="btn-primary" onClick={close}>Done</ActionButton>}>
-    <div className="threshold-fields">
-      {CODES.map(code => <label key={code}><span>{code==='DO'?'Minimum DO':code==='TEMPERATURE'?'Temperature':code==='PH'?'Water pH':'Salinity'}</span><div className="readonly-value"><ThresholdText threshold={thresholdFor(data, code)} code={code}/></div></label>)}
-      <label><span>Cultivation stage</span><div className="readonly-value">{data.context?.cultureStage || 'Unavailable'}</div></label>
-      <label><span>Biomass and feeding</span><div className="readonly-value">{data.context?.estimatedBiomassKg != null ? `~${data.context.estimatedBiomassKg} kg` : '—'} · {data.context?.lastFeedingAt ? `Last feed ${formatWib(data.context.lastFeedingAt)}` : 'Feed data unavailable'}</div></label>
-    </div>
-    <p className="modal-note">Read-only view: editing behavior requires a Figma design decision.</p>
   </Modal>;
   if (modal.type === 'authorize') return <Modal title={`Authorize aerator ${target === 'on' ? 'activation' : 'shutdown'}`} detail={`Pond ${modal.pondId}  ·  Aerator ${AERATOR_ID}`} onClose={close} footer={modalFooter(onAuthorize, `Authorize & Send ${target.toUpperCase()}`, !form.reason.trim() || (!DEMO && role !== 'manager'))}>
     <p className="modal-explain">Your approval will log the decision and submit the {target.toUpperCase()} command.</p>
@@ -211,7 +185,10 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
 
   useEffect(() => {
     if (!pondId) return;
-    if (DEMO) { setData(makeDemoData(pondId, parameter, range)); setLoading(false); setHistoryLoading(false); return; }
+    if (DEMO) {
+      setData(previous => ({ ...previous, history: makeDemoData(pondId, parameter, range).history }));
+      setLoading(false); setHistoryLoading(false); return;
+    }
     const controller = new AbortController();
     let timer;
     const key = `${pondId}/${parameter}/${range}`;
@@ -259,6 +236,14 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   }, [pondId]);
   const close = useCallback(() => { if (!pending) {setModal(null);setProblem('');} }, [pending]);
   const reload = useCallback(() => setRefresh(v => v + 1), []);
+  const onSettingsSaved = ({ thresholds, context }) => {
+    setData(previous => ({
+      ...previous,
+      ...(thresholds ? { thresholds: [...previous.thresholds.filter(item => !thresholds.some(change => change.parameterCode === item.parameterCode)), ...thresholds] } : {}),
+      ...(context ? { context } : {}),
+    }));
+    if (!DEMO) reload();
+  };
 
   const onAuthorize = async () => {
     if (!form.reason.trim() || pending) return;
@@ -322,8 +307,8 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       <div className="brand-wrap"><span className="brand-mark"><img src={waterDrop} width="24" height="26" alt=""/></span><span className="brand-text">Nitrá</span></div>
       <span className="nav-separator" aria-hidden="true" />
       <button type="button" className="btn nav-pond" onClick={()=>open('pond')}><span>Pond {pondId || '—'} · {titlePond}</span><Icon name="chevron" size={16}/></button>
-      <span className="cultivation-context" tabIndex={0} aria-label="Cultivation context, scroll horizontally to read more"><span className="cultivation-context-content">{DEMO ? 'Day 42' : (data.context?.cultureStage || 'Stage unavailable')} <b>|</b> Biomass: {data.context?.estimatedBiomassKg != null ? `~${data.context.estimatedBiomassKg} kg`:'—'} <b>|</b> {DEMO ? 'Feed: 3x/day' : (data.context?.lastFeedingAt ? `Last feed: ${formatWib(data.context.lastFeedingAt,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}`:'Feed: —')}</span></span>
-      <button type="button" className="btn nav-edit" onClick={()=>open('thresholds')} disabled={!pondId}><Icon name="sliders"/>Edit Thresholds &amp; Context</button>
+      <span className="cultivation-context" tabIndex={0} aria-label="Cultivation context, scroll horizontally to read more"><span className="cultivation-context-content">{data.context?.cultivationDay != null ? `Day ${data.context.cultivationDay}` : 'Day —'} <b>|</b> Biomass: {data.context?.estimatedBiomassKg != null ? `~${data.context.estimatedBiomassKg} kg`:'—'} <b>|</b> {data.context?.feedingFrequencyPerDay != null ? `Feed: ${data.context.feedingFrequencyPerDay}x/day` : 'Feed: —'}</span></span>
+      <button type="button" className="btn nav-edit" onClick={()=>open('thresholds')} disabled={!pondId}><Icon name="sliders"/>{role==='manager'?'Edit':'View'} Thresholds &amp; Context</button>
       <div className="gateway"><span className={`gateway-dot ${hasFreshIotData && !DEMO ? 'fresh' : ''}`}/><div><strong>{gatewayLabel}</strong><small>Last synced: {lastSync ? `${formatWib(lastSync,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB` : 'Unavailable'}</small></div></div>
       <span className="profile-separator" aria-hidden="true"/>
       <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':identity?.username || 'Authorized'}</small></div>{!DEMO && <details className="account-menu"><summary aria-label="Account menu">▾</summary><div>{role==='manager' && <button onClick={onInvitations}>Manage invitations</button>}<button onClick={onLogout}>Sign out</button></div></details>}</div>
@@ -366,6 +351,6 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         </tbody></table></div>
       </section>
     </main>
-    <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onSaveManual={onSaveManual} onFieldCheck={()=>{}} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={command} role={role}/>
+    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onSaveManual={onSaveManual} onFieldCheck={()=>{}} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={command} role={role}/>}
   </div>;
 }

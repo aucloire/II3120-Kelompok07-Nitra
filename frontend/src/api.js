@@ -46,6 +46,8 @@ export const nitraApi = {
   recommendations: (id, signal) => api(`${pondPath(id)}/recommendations`, { signal }),
   thresholds: (id, signal) => api(`${pondPath(id)}/thresholds`, { signal }),
   context: (id, signal) => api(`${pondPath(id)}/context`, { signal }),
+  updateThresholds: (id, thresholds) => api(`${pondPath(id)}/thresholds`, { method: 'PATCH', body: { thresholds } }),
+  updateContext: (id, body) => api(`${pondPath(id)}/context`, { method: 'PATCH', body }),
   devices: (id, signal) => api(`${pondPath(id)}/devices/status`, { signal }),
   actions: (id, signal) => api(`${pondPath(id)}/actions?limit=50`, { signal }),
   aerator: (id, aeratorId, signal) => api(`${aeratorPath(id, aeratorId)}/status`, { signal }),
@@ -67,3 +69,6 @@ export function formatWib(value, options = { day: 'numeric', month: 'short', yea
 export function safeNumber(value, decimals = 1) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(decimals) : '—';
 }
+
+const thresholdFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 3, useGrouping: false });
+export const formatThreshold = value => thresholdFormatter.format(value);

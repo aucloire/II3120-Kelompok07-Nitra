@@ -32,7 +32,7 @@ export function makeDemoData(pondId = 'P001', parameterCode = 'DO', range = '6H'
     })),
     alerts: [{ alertId: 'DEMO-ALERT', alertType: 'predictive', parameterCode: 'DO', severity: 'warning', triggeredAt: now, targetAt: at(13,18,41), status: 'active' }],
     recommendations: [{ recommendationId: 'DEMO-REC', status: 'available', actionType: 'evaluate_aeration', reason: 'Forecast DO 3.6 mg/L within 60 minutes', description: 'Re-check DO and prepare aeration', relatedAlertIds: ['DEMO-ALERT'] }],
-    context: { pondId, cultureStage: 'Day 42', estimatedBiomassKg: 850, lastFeedingAt: now, commodity: 'Shrimp', aeratorStatus: 'off', aeratorStatusSource: 'manual_report' },
+    context: { pondId, cultureStage: 'Grow-out', stockingDate: new Date(Date.now() + 7 * 3600000 - 41 * 86400000).toISOString().slice(0, 10), cultivationDay: 42, feedingFrequencyPerDay: 3, estimatedBiomassKg: 850, lastFeedingAt: now, commodity: 'Shrimp', aeratorStatus: 'off', aeratorStatusSource: 'manual_report' },
     devices: [{ deviceId: 'ESP32', connectionStatus: 'unknown', isActive: true, lastSeenAt: now, dataFreshnessStatus: 'fresh', statusBasis: 'iot_reading_activity' }],
     aerator: { aeratorId: 'AER-001', connectionStatus: 'connected', reportedState: 'off', lastReportedAt: at(13,21,27), confirmationLevel: 'controller_reported', physicalStateVerified: false },
     actions: [
