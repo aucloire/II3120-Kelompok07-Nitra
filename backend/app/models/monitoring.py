@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -110,6 +111,53 @@ class Measurement(Base):
         String(20), nullable=False, server_default=text("'pending'")
     )
     validation_reason: Mapped[str | None] = mapped_column(String(240))
+
+
+class MeasurementEvidence(Base):
+    """Server-generated provenance sidecar for direct monitoring inputs.
+
+    Existing readings without a sidecar remain legacy/unverified, not silently
+    backfilled with invented provenance. Quality metadata does not replace the
+    original measurement value or its validation outcome.
+    """
+
+    __tablename__ = "measurement_evidence"
+    __table_args__ = (
+        CheckConstraint("record_kind = 'direct_input'", name="ck_measurement_evidence_kind"),
+        CheckConstraint(
+            "quality_status IN ('observed_unverified', 'review_recommended', 'simulated')",
+            name="ck_measurement_evidence_quality_status",
+        ),
+        CheckConstraint(
+            "physical_unit_verification = 'unverified' AND "
+            "clock_verification = 'unverified' AND "
+            "calibration_verification = 'unverified' AND "
+            "sensor_provenance_verification = 'unverified'",
+            name="ck_measurement_evidence_unverified",
+        ),
+    )
+
+    measurement_id: Mapped[int] = mapped_column(
+        ForeignKey("measurements.id", ondelete="CASCADE"), primary_key=True
+    )
+    record_kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    input_decimal_text: Mapped[str] = mapped_column(String(40), nullable=False)
+    submitted_timestamp_with_offset: Mapped[str] = mapped_column(String(48), nullable=False)
+    declared_unit_token: Mapped[str | None] = mapped_column(String(16))
+    quality_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    quality_signals: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    physical_unit_verification: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'unverified'")
+    )
+    clock_verification: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'unverified'")
+    )
+    calibration_verification: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'unverified'")
+    )
+    sensor_provenance_verification: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'unverified'")
+    )
 
 
 class Threshold(Base):

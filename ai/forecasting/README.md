@@ -1,10 +1,10 @@
 # Nitrá — Forecasting & Data-Quality Research
 
-**Status: offline research only.** Modul ini tidak menjalankan inferensi pada endpoint GET, tidak menyimpan prediksi ke PostgreSQL, tidak membuktikan akurasi lapangan, dan tidak menghasilkan kendali aerator otomatis. Horizon eksperimen: **60 menit**. Target: DO, PH, TEMPERATURE; SALINITY masih `unavailable`.
+**Status: offline research only.** Modul ini tidak menjalankan inferensi pada endpoint GET, tidak menyimpan prediksi ke PostgreSQL, tidak membuktikan akurasi lapangan, dan tidak menghasilkan kendali aerator otomatis. Horizon eksperimen: **60 menit**. Target: DO, PH, TEMPERATURE, SALINITY. Status masing-masing target dievaluasi independen; SALINITY tetap `unavailable` jika data bertimestamp tidak tersedia atau tidak cukup.
 
 ## Dataset dan dependency
 
-- **Montería:** simpan `Monteria_Aquaculture_Data.xlsx` di `ai/data/`, normalisasi menjadi `monteria_hourly.csv` menggunakan sheet `Hourly Data`. Ada 4.345 pembacaan berinterval 60 menit; waktu dipertahankan sebagai *source-local*, bukan UTC terverifikasi.
+- **Montería:** simpan `Monteria_Aquaculture_Data.xlsx` di `ai/data/`, normalisasi menjadi `monteria_hourly.csv` menggunakan sheet `Hourly Data`. Ada 4.345 pembacaan berinterval 60 menit; waktu dipertahankan sebagai *source-local*, bukan UTC terverifikasi. CSV dengan kolom tambahan `SALINITY` dapat diteliti jika pengukuran sebenarnya tersedia, tetapi normalisasi workbook bawaan **tidak mengarang kolom salinitas**.
 - **Kaggle:** simpan ZIP asli sebagai `ai/data/kaggle-aquaponics.zip`, berisi `IoTPond3.csv` dan `IoTPond4.csv`. Header `Dissolved Oxygen(g/ml)` memiliki unit yang **belum terverifikasi**; nilai tidak boleh langsung diperlakukan sebagai mg/L. Label `CET`/`CEST` dipertahankan sebagai jam lokal, tanpa konversi UTC yang diklaim benar.
 - Manifest sumber ada di `ai/data/source-manifest.csv`. Dataset dan hasil `.joblib`/JSON berada di folder lokal yang diabaikan Git.
 
@@ -134,3 +134,48 @@ Pada contoh Montería 2024-05-24 20:00 DO, status `degraded` karena `UNIT_UNVERI
 **Jangan aktifkan model atau predictive warnings pada FastAPI.** Perlu verifikasi satuan/timezone/kondisi sensor, data yang benar-benar independen, evaluasi episode warning, dan kontrak history backend yang cocok. Model Montería dilatih pada **interval satu jam** dan tidak boleh langsung diberi histori simulator lima-menit. DO di Kaggle tidak boleh diklaim mg/L tanpa validasi sumber. Salinitas masih `unavailable`.
 
 Pembacaan aktual, penilaian threshold aktual, dan rekomendasi manual backend tetap dapat berjalan terpisah dari AI. Angka di atas adalah hasil eksperimen yang pernah dijalankan dan direproduksi pada sumber tertentu, **bukan jaminan akurasi sensor lapangan atau produksi**.
+
+## DO model improvement benchmark (research-only)
+
+`do_model_improvement.py` membandingkan persistence, tren teredam, Ridge, dan Random
+Forest untuk prediksi DO **60 menit ke depan**. Seluruh kandidat memakai baris
+input/target yang sama: enam pembacaan berurutan DO, pH, dan temperatur tanpa
+interpolasi. Kandidat ML diuji dengan fitur DO saja atau tambahan pH+suhu.
+Pemilihan hanya memakai *validation* kronologis dengan *purge* di batas split;
+kandidat harus lebih baik **setidaknya 5%** dari persistence pada MAE validasi,
+atau sistem memilih persistence. *Test* dan kolam tujuan tidak dipakai untuk
+memilih maupun melatih kandidat. Cutoff DO rendah, jika diberikan, adalah
+**skenario source-scale eksploratif**, bukan ambang keselamatan biologis.
+
+Dari root repo (PowerShell), gunakan dataset lokal yang sudah disiapkan:
+
+```powershell
+python -m ai.forecasting.do_model_improvement `
+  --dataset monteria --input ai/data/monteria_hourly.csv `
+  --low-do-cutoff 4 --export-research-model `
+  --output ai/artifacts/forecasting/do-improvement-monteria.json
+
+python -m ai.forecasting.do_model_improvement `
+  --dataset kaggle --input ai/data/kaggle-aquaponics.zip `
+  --pond-file IoTPond3.csv --target-pond-file IoTPond4.csv `
+  --low-do-cutoff 4 `
+  --output ai/artifacts/forecasting/do-improvement-pond3-to-4.json
+
+python -m ai.forecasting.do_model_improvement `
+  --dataset kaggle --input ai/data/kaggle-aquaponics.zip `
+  --pond-file IoTPond4.csv --target-pond-file IoTPond3.csv `
+  --low-do-cutoff 4 `
+  --output ai/artifacts/forecasting/do-improvement-pond4-to-3.json
+
+python -m unittest discover -s ai/forecasting/tests -v
+```
+
+`--export-research-model` opsional: hanya menyimpan model kandidat ML yang
+terpilih beserta checksum dan manifest research-only; bila persistence terpilih,
+tidak ada model ML yang diekspor. **Artefak ini tidak kompatibel otomatis
+sebagai model produksi maupun pengganti `inference.py`/shadow replay lama.**
+Jangan memuat `.joblib` dari sumber tidak tepercaya. Laporan mencatat MAE/RMSE,
+skenario DO rendah, transfer antar-kolam, dan indikasi flatline, semuanya pada
+**skala dataset asal**. Satuan dan zona waktu Kaggle/Montería, kalibrasi probe,
+dan validasi kolam Nitrá tetap belum terverifikasi: `deploymentEligible=false`,
+`predictionStatus=unavailable`, dan tidak ada perintah aerator otomatis.

@@ -9,7 +9,7 @@ from pathlib import Path
 import joblib
 import sklearn
 
-from ai.forecasting.experiment import PLAUSIBLE_RANGES, load_monteria, parse_clock
+from ai.forecasting.experiment import FORECAST_PARAMETERS, PLAUSIBLE_RANGES, load_monteria, parse_clock
 from ai.forecasting.export_research import sha256
 from ai.forecasting.features import (
     FEATURE_COUNT,
@@ -36,8 +36,8 @@ def parse_source_local(value: str) -> datetime:
 
 
 def load_research_model(model_dir: Path, parameter: str):
-    if parameter not in {"DO", "PH", "TEMPERATURE"}:
-        raise InferenceUnavailable("No research model is available for this parameter")
+    if parameter not in FORECAST_PARAMETERS:
+        raise InferenceUnavailable("Unsupported forecasting parameter")
     try:
         manifest = json.loads((model_dir / "manifest.json").read_text(encoding="utf-8"))
         entry = manifest["models"][parameter]
@@ -142,7 +142,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Offline research forecast, NOT live/backend API")
     parser.add_argument("--input", required=True, type=Path, help="Normalized Montería CSV")
     parser.add_argument("--model-dir", required=True, type=Path)
-    parser.add_argument("--parameter", required=True, choices=["DO", "PH", "TEMPERATURE"])
+    parser.add_argument("--parameter", required=True, choices=FORECAST_PARAMETERS)
     parser.add_argument("--as-of", required=True, help="Historical source-local time, e.g. 2024-05-24T20:00:00")
     args = parser.parse_args()
     observations, _ = load_monteria(args.input)

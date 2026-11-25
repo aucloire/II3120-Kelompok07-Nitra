@@ -75,6 +75,11 @@ def save_reading(db: Session, pond_id: str, payload: ReadingCreate) -> Reading:
             item.reading_id = reading.id
             db.add(item)
         db.flush()
+        from app.services.measurement_evidence import make_measurement_evidence
+
+        for item, input_measurement in zip(items, payload.measurements, strict=True):
+            db.add(make_measurement_evidence(item, input_measurement, payload))
+        db.flush()  # Evidence and measurements commit (or roll back) together.
         from app.services.alerts import process_actual_alerts
 
         process_actual_alerts(db, reading, items)
