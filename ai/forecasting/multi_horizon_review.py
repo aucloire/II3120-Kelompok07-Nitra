@@ -14,6 +14,12 @@ from ai.forecasting.experiment import FORECAST_PARAMETERS
 from ai.forecasting.horizon_features import SUPPORTED_HOURS
 from ai.forecasting.horizon_models import CANDIDATE_ORDER, choose_by_validation
 from ai.forecasting.multi_horizon import SCHEMA_VERSION as INPUT_SCHEMA_VERSION
+from ai.forecasting.walk_forward_selection import (
+    FOLD_COUNT,
+    MAX_FOLD_MAE_REGRESSION,
+    MIN_POSITIVE_FOLDS,
+    select_from_walk_forward,
+)
 
 SCHEMA_VERSION = "nitra-multi-horizon-review-v1"
 
@@ -72,6 +78,14 @@ def _validate_report(report: object, label: str) -> tuple[dict, tuple[int, ...]]
             or isinstance(threshold, bool) or not isinstance(threshold, (int, float))
             or not math.isfinite(threshold) or not 0 < threshold < 1):
         raise ValueError(f"{label} has an invalid source-only selection contract")
+    method = selection.get("method", "single_split")
+    if method not in ("single_split", "walk_forward"):
+        raise ValueError(f"{label} has an unsupported selection method")
+    if method == "walk_forward" and (
+            selection.get("walkForwardFolds") != FOLD_COUNT
+            or selection.get("minimumPositiveFolds") != MIN_POSITIVE_FOLDS
+            or selection.get("maximumFoldMaeRegression") != MAX_FOLD_MAE_REGRESSION):
+        raise ValueError(f"{label} has an invalid walk-forward selection contract")
     horizons = document.get("horizonsMinutes")
     valid = {hour * 60 for hour in SUPPORTED_HOURS}
     if (not isinstance(horizons, list) or not horizons
@@ -102,6 +116,47 @@ def _same_score(a: dict, b: dict) -> bool:
                for metric in ("mae", "rmse"))
 
 
+def _verified_walk_forward_selection(
+    row: dict, scores: dict, counts: dict, threshold: float, field: str
+) -> str:
+    audit = _object(row.get("sourceWalkForward"), f"{field}.sourceWalkForward")
+    folds = audit.get("folds")
+    if not isinstance(folds, list) or len(folds) != FOLD_COUNT:
+        raise ValueError(f"{field} must contain exactly three walk-forward folds")
+    metrics, sizes = [], []
+    previous_last = None
+    for fold in folds:
+        part = _object(fold, f"{field}.sourceWalkForward.fold")
+        train_count, validation_count = part.get("trainSamples"), part.get("validationSamples")
+        if (type(train_count) is not int or train_count < 20
+                or type(validation_count) is not int or validation_count < 20
+                or train_count > counts["sourceTrain"]):
+            raise ValueError(f"{field} has invalid walk-forward sample counts")
+        last_train = part.get("lastTrainTargetTime")
+        first_validation = part.get("firstValidationFeatureTime")
+        last_validation = part.get("lastValidationTargetTime")
+        if (any(type(value) is not int for value in
+                (last_train, first_validation, last_validation))
+                or not last_train < first_validation < last_validation
+                or (previous_last is not None and last_validation <= previous_last)):
+            raise ValueError(f"{field} has overlapping or unordered fold boundaries")
+        previous_last = last_validation
+        metrics.append(_scores(part.get("candidateScores"), f"{field}.fold.candidateScores"))
+        sizes.append(validation_count)
+    if sum(sizes) != counts["sourceValidation"]:
+        raise ValueError(f"{field} has inconsistent fold sample counts")
+    last_fit = audit.get("lastFinalFitTargetTime")
+    first_test = audit.get("firstSourceTestFeatureTime")
+    if (type(last_fit) is not int or type(first_test) is not int
+            or not previous_last <= last_fit < first_test):
+        raise ValueError(f"{field} has a source test leakage boundary")
+    winner, pooled, stability = select_from_walk_forward(metrics, sizes, threshold)
+    if (any(not _same_score(scores[name], pooled[name]) for name in CANDIDATE_ORDER)
+            or audit.get("candidateStability") != stability):
+        raise ValueError(f"{field} has inconsistent walk-forward selection evidence")
+    return winner
+
+
 def _direction_entry(report: dict, code: str, horizon: str, label: str) -> dict:
     field = f"{label}.{code}.{horizon}"
     row = _object(report["results"][code][horizon], field)
@@ -124,7 +179,11 @@ def _direction_entry(report: dict, code: str, horizon: str, label: str) -> dict:
     selected = row.get("selectedOnSourceValidation")
     if selected not in CANDIDATE_ORDER:
         raise ValueError(f"{field} has an unknown source-selected candidate")
-    expected = choose_by_validation(source_validation, report["selection"]["minimumRelativeMaeImprovement"])
+    threshold = report["selection"]["minimumRelativeMaeImprovement"]
+    if report["selection"].get("method", "single_split") == "walk_forward":
+        expected = _verified_walk_forward_selection(row, source_validation, counts, threshold, field)
+    else:
+        expected = choose_by_validation(source_validation, threshold)
     if selected != expected:
         raise ValueError(f"{field} source-selected candidate conflicts with source validation")
     selected_score = _object(row.get("selectedTargetHeldout"), f"{field}.selectedTargetHeldout")

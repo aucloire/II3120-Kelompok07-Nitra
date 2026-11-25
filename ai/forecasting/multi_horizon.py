@@ -30,6 +30,13 @@ from ai.forecasting.horizon_models import (
     choose_by_validation,
 )
 from ai.forecasting.transfer_validation import _checksum, _duplicate_check
+from ai.forecasting.walk_forward_selection import (
+    FOLD_COUNT,
+    MAX_FOLD_MAE_REGRESSION,
+    MIN_POSITIVE_FOLDS,
+    expanding_source_folds,
+    select_from_walk_forward,
+)
 
 SCHEMA_VERSION = "nitra-multi-horizon-v1"
 
@@ -74,6 +81,7 @@ def evaluate_multi_horizon(
     step_seconds: int,
     horizons: tuple[int, ...] = SUPPORTED_HOURS,
     minimum_relative_improvement: float = MINIMUM_RELATIVE_IMPROVEMENT,
+    selection_method: str = "single_split",
     source_audit: dict | None = None,
     target_audit: dict | None = None,
 ) -> dict:
@@ -91,6 +99,8 @@ def evaluate_multi_horizon(
             or not math.isfinite(minimum_relative_improvement)
             or not 0 < minimum_relative_improvement < 1):
         raise ValueError("minimum_relative_improvement must lie in (0, 1)")
+    if selection_method not in ("single_split", "walk_forward"):
+        raise ValueError("selection_method must be single_split or walk_forward")
     duplicate_audit = _duplicate_check(source, target)
     report = {
         "schemaVersion": SCHEMA_VERSION,
@@ -108,6 +118,10 @@ def evaluate_multi_horizon(
         "historyContextHours": 24,
         "selection": {
             "basedOn": "source_validation_only",
+            "method": selection_method,
+            "walkForwardFolds": FOLD_COUNT if selection_method == "walk_forward" else None,
+            "minimumPositiveFolds": MIN_POSITIVE_FOLDS if selection_method == "walk_forward" else None,
+            "maximumFoldMaeRegression": MAX_FOLD_MAE_REGRESSION if selection_method == "walk_forward" else None,
             "minimumRelativeMaeImprovement": minimum_relative_improvement,
             "candidatePreferenceOnTie": list(CANDIDATE_ORDER),
             "candidateModels": {
@@ -116,7 +130,11 @@ def evaluate_multi_horizon(
                 "randomForest": "RandomForestRegressor(40 trees, maxDepth=10)",
             },
         },
-        "sourceSplit": "65% train / 15% validation / 20% test, with feature-and-horizon purge",
+        "sourceSplit": (
+            "3 expanding source-only folds / final 20% source test; 24h feature-and-label purge"
+            if selection_method == "walk_forward" else
+            "65% train / 15% validation / 20% test, with feature-and-horizon purge"
+        ),
         "targetUse": "final_20_percent_scoring_only",
         "results": {},
         "limitations": [
@@ -160,6 +178,8 @@ def evaluate_multi_horizon(
                 )
                 try:
                     partitions = purged_horizon_split(source_windows)
+                    if selection_method == "walk_forward":
+                        folds, final_fit, source_test = expanding_source_folds(source_windows)
                     holdout = target_heldout_indices(target_windows)
                 except ValueError as error:
                     reason = str(error)
@@ -183,21 +203,60 @@ def evaluate_multi_horizon(
             if not fit_ready:
                 entry["reason"] = reason
                 continue
-            train, validation, source_test = (
-                partitions[name] for name in ("train", "validation", "test")
-            )
+            walk_forward_details = None
+            if selection_method == "walk_forward":
+                source_test = partitions["test"]
+                fold_scores = []
+                fold_sizes = []
+                audited_folds = []
+                for fold in folds:
+                    fold_models = candidate_estimators()
+                    train_indices, validation_indices = fold["train"], fold["validation"]
+                    for model in fold_models.values():
+                        model.fit(source_windows.features[train_indices],
+                                  source_windows.labels[train_indices])
+                    metrics = _score_candidates(source_windows, validation_indices, fold_models)
+                    fold_scores.append(metrics)
+                    fold_sizes.append(len(validation_indices))
+                    audited_folds.append({
+                        "trainSamples": len(train_indices),
+                        "validationSamples": len(validation_indices),
+                        "lastTrainTargetTime": int(source_windows.target_times[train_indices[-1]]),
+                        "firstValidationFeatureTime": (
+                            int(source_windows.origins[validation_indices[0]]) - 24 * 3600
+                        ),
+                        "lastValidationTargetTime": int(source_windows.target_times[validation_indices[-1]]),
+                        "candidateScores": metrics,
+                    })
+                selected, val_scores, stability = select_from_walk_forward(
+                    fold_scores, fold_sizes, minimum_relative_improvement,
+                )
+                train = final_fit
+                validation_count = sum(fold_sizes)
+                walk_forward_details = {
+                    "folds": audited_folds,
+                    "candidateStability": stability,
+                    "lastFinalFitTargetTime": int(source_windows.target_times[final_fit[-1]]),
+                    "firstSourceTestFeatureTime": int(source_windows.origins[source_test[0]]) - 24 * 3600,
+                }
+            else:
+                train, validation, source_test = (
+                    partitions[name] for name in ("train", "validation", "test")
+                )
+                validation_count = len(validation)
             estimators = candidate_estimators()
             for model in estimators.values():
                 model.fit(source_windows.features[train], source_windows.labels[train])
-            val_scores = _score_candidates(source_windows, validation, estimators)
-            selected = choose_by_validation(val_scores, minimum_relative_improvement)
+            if selection_method == "single_split":
+                val_scores = _score_candidates(source_windows, validation, estimators)
+                selected = choose_by_validation(val_scores, minimum_relative_improvement)
             src_test_scores = _score_candidates(source_windows, source_test, estimators)
             target_scores = _score_candidates(target_windows, holdout, estimators)
             baseline = target_scores["persistence"]["mae"]
             entry.update({
                 "status": "evaluated_not_deployed",
                 "featureNames": list(source_windows.feature_names),
-                "samples": {"sourceTrain": len(train), "sourceValidation": len(validation),
+                "samples": {"sourceTrain": len(train), "sourceValidation": validation_count,
                             "sourceTest": len(source_test), "targetHeldout": len(holdout)},
                 "sourceValidation": val_scores,
                 "selectedOnSourceValidation": selected,
@@ -210,6 +269,8 @@ def evaluate_multi_horizon(
                 },
                 "targetLabelsUsedForModelSelection": False,
             })
+            if walk_forward_details is not None:
+                entry["sourceWalkForward"] = walk_forward_details
     return report
 
 
@@ -232,6 +293,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--source-member", default="IoTPond3.csv")
     parser.add_argument("--target-member", default="IoTPond4.csv")
     parser.add_argument("--horizons", default="1,3,6,12,24", help="Subset of 1,3,6,12,24 hours")
+    parser.add_argument(
+        "--selection-method", choices=("single-split", "walk-forward"),
+        default="single-split",
+        help="Source-only validation: legacy single split or three purged expanding folds",
+    )
     parser.add_argument("--output", type=Path, required=True, help="Research-only JSON report")
     args = parser.parse_args(argv)
     try:
@@ -260,6 +326,7 @@ def main(argv: list[str] | None = None) -> None:
         report = evaluate_multi_horizon(
             source, target, source_id=source_id, target_id=target_id,
             step_seconds=step, horizons=horizons,
+            selection_method=args.selection_method.replace("-", "_"),
             source_audit=source_audit, target_audit=target_audit,
         )
         report["source"]["sha256"] = source_digest

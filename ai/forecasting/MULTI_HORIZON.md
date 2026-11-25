@@ -67,3 +67,62 @@ $report.results.DO.'360' | ConvertTo-Json -Depth 10
 ```
 
 For a quick smoke check, add `--horizons 1`; results for other horizons remain unevaluated rather than being imputed. Inspect availability and exact sample counts before interpreting any metric. A failed or unavailable horizon does not block the others.
+
+## Optional source-only walk-forward model selection
+
+The original `--selection-method single-split` remains the default so existing
+research reports are reproducible. For **new comparisons**, use
+`--selection-method walk-forward` to fit and evaluate the same five candidates
+on **three expanding, chronological source-pond validation folds**. Every
+fold's training labels precede its validation interval's oldest 24-hour input.
+The entire validation/fit region is also purged before the source's final 20%
+test interval. After model selection, fixed-hyperparameter candidates are
+refitted on the eligible source-development history; source test and the target
+pond's final 20% are scored only.
+
+The walk-forward model selector requires **at least 5% pooled validation MAE
+improvement over persistence**, positive improvement on **at least two of three
+folds**, and **no fold regressing by more than 5%**. A zero-error persistence
+fold prevents promotion. If all ML candidates fail this gate, persistence
+wins as the *research reference*, not an approved operational model. The
+fold MAE/RMSE and sample weights are stored in `sourceWalkForward`; `sourceValidation`
+contains the sample-weighted pooled out-of-fold scores. A gap that leaves too
+few examples makes that parameter/horizon explicitly `unavailable`. Walk-forward
+is intended to reduce dependence on any single favorable validation interval;
+it does **not** guarantee transfer to a different pond.
+
+```powershell
+# Both directions must use the same selection method for a comparable review.
+$repo = (Get-Location).Path
+
+foreach ($direction in @(
+    @{ Source = 'IoTPond3.csv'; Target = 'IoTPond4.csv'; Label = 'pond3-to-pond4' },
+    @{ Source = 'IoTPond4.csv'; Target = 'IoTPond3.csv'; Label = 'pond4-to-pond3' }
+)) {
+    docker run --rm `
+      --mount "type=bind,source=$repo,target=/workspace" `
+      -w /workspace nitra-ai-research:local `
+      python -m ai.forecasting.multi_horizon `
+        --dataset kaggle --input ai/data/kaggle-aquaponics.zip `
+        --source-member $direction.Source --target-member $direction.Target `
+        --horizons 1,3,6,12,24 --selection-method walk-forward `
+        --output "ai/artifacts/forecasting/walk-forward-$($direction.Label).json"
+    if ($LASTEXITCODE -ne 0) { throw 'Walk-forward experiment failed' }
+}
+
+docker run --rm `
+  --mount "type=bind,source=$repo,target=/workspace" `
+  -w /workspace nitra-ai-research:local `
+  python -m ai.forecasting.multi_horizon_review `
+    --forward ai/artifacts/forecasting/walk-forward-pond3-to-pond4.json `
+    --reverse ai/artifacts/forecasting/walk-forward-pond4-to-pond3.json `
+    --output ai/artifacts/forecasting/walk-forward-generalization-review.json
+if ($LASTEXITCODE -ne 0) { throw 'Walk-forward review failed' }
+```
+
+The review verifies the fold scores, sample sizes, temporal separation, pooled
+metrics, stability eligibility, and chosen candidate; it rejects comparisons
+with different selection methods. Legacy reports without an explicit method
+are interpreted as `single_split` to retain backwards compatibility. Do not
+use the same previously inspected held-out ponds to claim fresh external
+validation, tune the stability criteria, or approve live predictions.
