@@ -21,14 +21,15 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error
 
 from ai.forecasting.features import FEATURE_COUNT, HISTORY_POINTS, feature_vector, from_epoch
 
-PARAMETERS = ("DO", "PH", "TEMPERATURE")
-PLAUSIBLE_RANGES = {"DO": (0, 40), "PH": (0, 14), "TEMPERATURE": (-5, 60)}
+PARAMETERS = ("DO", "PH", "TEMPERATURE")  # Legacy three-parameter sources
+FORECAST_PARAMETERS = (*PARAMETERS, "SALINITY")
+PLAUSIBLE_RANGES = {"DO": (0, 40), "PH": (0, 14), "TEMPERATURE": (-5, 60), "SALINITY": (0, 70)}
 KAGGLE_COLUMNS = {
     "DO": "Dissolved Oxygen(g/ml)",
     "PH": "PH",
     "TEMPERATURE": "Temperature(C)",
 }
-MONTERIA_COLUMNS = {"DO": "DO", "PH": "PH", "TEMPERATURE": "TEMPERATURE"}
+MONTERIA_COLUMNS = {"DO": "DO", "PH": "PH", "TEMPERATURE": "TEMPERATURE", "SALINITY": "SALINITY"}
 EPOCH = datetime(1970, 1, 1)
 HORIZON_SECONDS = 3600
 
@@ -59,20 +60,21 @@ def parse_measurement(raw: str, parameter: str) -> float | None:
 
 def load_monteria(path: Path) -> tuple[dict[str, dict[int, float]], dict]:
     """Read normalized CSV exported from the original Hourly Data Excel sheet."""
-    observations: dict[str, dict[int, list[float]]] = {p: defaultdict(list) for p in PARAMETERS}
-    bad = {p: 0 for p in PARAMETERS}
+    observations: dict[str, dict[int, list[float]]] = {p: defaultdict(list) for p in FORECAST_PARAMETERS}
+    bad = {p: 0 for p in FORECAST_PARAMETERS}
     raw_rows = 0
     with path.open("r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
-        required = {"timestamp", *MONTERIA_COLUMNS.values()}
+        required = {"timestamp", *(MONTERIA_COLUMNS[p] for p in PARAMETERS)}
         if not required.issubset(reader.fieldnames or ()):
             raise ValueError(f"Montería CSV requires columns: {sorted(required)}")
+        available = {p: col for p, col in MONTERIA_COLUMNS.items() if col in (reader.fieldnames or ())}
         for row in reader:
             raw_rows += 1
             second = parse_clock(row["timestamp"], "monteria")
             if second % 3600:
                 raise ValueError("Montería timestamp must be on a whole-hour boundary")
-            for parameter, column in MONTERIA_COLUMNS.items():
+            for parameter, column in available.items():
                 value = parse_measurement(row[column], parameter)
                 if value is None:
                     bad[parameter] += 1
@@ -80,7 +82,8 @@ def load_monteria(path: Path) -> tuple[dict[str, dict[int, float]], dict]:
                 observations[parameter][second].append(value)
     return (
         {p: {ts: statistics.median(v) for ts, v in rows.items()} for p, rows in observations.items()},
-        {"rawRows": raw_rows, "invalidOrMissingByParameter": bad, "sourceTime": "local_unspecified"},
+        {"rawRows": raw_rows, "invalidOrMissingByParameter": bad, "sourceTime": "local_unspecified",
+         "availableParameters": sorted(available)},
     )
 
 
@@ -185,12 +188,13 @@ def experiment(values: dict[str, dict[int, float]], step_seconds: int, dataset_n
         "model": {"type": "RandomForestRegressor", "nEstimators": 80, "maxDepth": 12, "minSamplesLeaf": 3, "randomState": 42},
         "sourceAudit": stats,
         "results": {},
-        "salinity": {"status": "unavailable", "reason": "not present in either source"},
+        "salinity": {"status": "unavailable", "reason": "No eligible salinity series evaluated"},
         "deploymentStatus": "research_only_not_integrated",
     }
-    for parameter in PARAMETERS:
-        x, y, origins, targets = build_windows(values[parameter], step_seconds)
-        details: dict = {"observations": len(values[parameter]), "usableWindows": len(y)}
+    for parameter in FORECAST_PARAMETERS:
+        series = values.get(parameter, {})
+        x, y, origins, targets = build_windows(series, step_seconds)
+        details: dict = {"observations": len(series), "usableWindows": len(y)}
         if parameter == "DO" and dataset_name.startswith("kaggle"):
             details["unitWarning"] = "DO column labeled g/ml, physical unit NOT verified; metrics are source-scale only"
         try:
@@ -227,6 +231,10 @@ def experiment(values: dict[str, dict[int, float]], step_seconds: int, dataset_n
             joblib.dump({"model": model, "parameterCode": parameter, "horizonMinutes": 60, "stepSeconds": step_seconds, "inputFeatures": int(x.shape[1]), "status": "research_only"}, artifact)
             details["artifact"] = str(artifact)
         report["results"][parameter] = details
+    report["salinity"] = {
+        "status": report["results"]["SALINITY"]["status"],
+        "reason": report["results"]["SALINITY"].get("reason"),
+    }
     return report
 
 

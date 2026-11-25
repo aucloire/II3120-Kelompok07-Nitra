@@ -1,10 +1,10 @@
 # Nitrá — Forecasting & Data-Quality Research
 
-**Status: offline research only.** Modul ini tidak menjalankan inferensi pada endpoint GET, tidak menyimpan prediksi ke PostgreSQL, tidak membuktikan akurasi lapangan, dan tidak menghasilkan kendali aerator otomatis. Horizon eksperimen: **60 menit**. Target: DO, PH, TEMPERATURE; SALINITY masih `unavailable`.
+**Status: offline research only.** Modul ini tidak menjalankan inferensi pada endpoint GET, tidak menyimpan prediksi ke PostgreSQL, tidak membuktikan akurasi lapangan, dan tidak menghasilkan kendali aerator otomatis. Horizon eksperimen: **60 menit**. Target: DO, PH, TEMPERATURE, SALINITY. Status masing-masing target dievaluasi independen; SALINITY tetap `unavailable` jika data bertimestamp tidak tersedia atau tidak cukup.
 
 ## Dataset dan dependency
 
-- **Montería:** simpan `Monteria_Aquaculture_Data.xlsx` di `ai/data/`, normalisasi menjadi `monteria_hourly.csv` menggunakan sheet `Hourly Data`. Ada 4.345 pembacaan berinterval 60 menit; waktu dipertahankan sebagai *source-local*, bukan UTC terverifikasi.
+- **Montería:** simpan `Monteria_Aquaculture_Data.xlsx` di `ai/data/`, normalisasi menjadi `monteria_hourly.csv` menggunakan sheet `Hourly Data`. Ada 4.345 pembacaan berinterval 60 menit; waktu dipertahankan sebagai *source-local*, bukan UTC terverifikasi. CSV dengan kolom tambahan `SALINITY` dapat diteliti jika pengukuran sebenarnya tersedia, tetapi normalisasi workbook bawaan **tidak mengarang kolom salinitas**.
 - **Kaggle:** simpan ZIP asli sebagai `ai/data/kaggle-aquaponics.zip`, berisi `IoTPond3.csv` dan `IoTPond4.csv`. Header `Dissolved Oxygen(g/ml)` memiliki unit yang **belum terverifikasi**; nilai tidak boleh langsung diperlakukan sebagai mg/L. Label `CET`/`CEST` dipertahankan sebagai jam lokal, tanpa konversi UTC yang diklaim benar.
 - Manifest sumber ada di `ai/data/source-manifest.csv`. Dataset dan hasil `.joblib`/JSON berada di folder lokal yang diabaikan Git.
 

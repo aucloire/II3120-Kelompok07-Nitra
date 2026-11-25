@@ -21,7 +21,7 @@ from ai.forecasting.inference import InferenceUnavailable, load_research_model
 
 def validate_bounds(parameter: str, minimum: float | None, maximum: float | None) -> None:
     if parameter not in PLAUSIBLE_RANGES:
-        raise ValueError("Only DO, PH, and TEMPERATURE have research models")
+        raise ValueError("Unsupported forecasting parameter")
     if minimum is None and maximum is None:
         raise ValueError("Specify --min and/or --max")
     lower, upper = PLAUSIBLE_RANGES[parameter]

@@ -11,7 +11,7 @@ import sklearn
 from sklearn.ensemble import RandomForestRegressor
 
 from ai.forecasting.experiment import (
-    PARAMETERS,
+    FORECAST_PARAMETERS,
     build_windows,
     load_monteria,
     purged_split,
@@ -72,12 +72,24 @@ def export_models(source: Path, output_dir: Path) -> dict:
             "Source data must not be presented as Nitrá IoT readings",
         ],
         "models": {},
-        "salinity": {"status": "unavailable", "reason": "not measured in Monteria"},
+        "parameterAvailability": {},
+        "salinity": {"status": "unavailable", "reason": "No eligible salinity series evaluated"},
     }
     output_dir.mkdir(parents=True, exist_ok=True)
-    for parameter in PARAMETERS:
-        x, y, origins, targets = build_windows(observations[parameter], 3600)
-        split = purged_split(origins, targets)
+    for parameter in FORECAST_PARAMETERS:
+        series = observations.get(parameter, {})
+        x, y, origins, targets = build_windows(series, 3600)
+        try:
+            split = purged_split(origins, targets)
+        except ValueError as error:
+            report["parameterAvailability"][parameter] = {
+                "status": "unavailable",
+                "deploymentEligible": False,
+                "observations": len(series),
+                "usableWindows": len(y),
+                "reason": str(error),
+            }
+            continue
         train, validation, test = (split[k] for k in ("train", "validation", "test"))
         model = RandomForestRegressor(**MODEL_KWARGS)
         model.fit(x[train], y[train])
@@ -133,6 +145,16 @@ def export_models(source: Path, output_dir: Path) -> dict:
             entry["artifactFile"] = artifact.name
             entry["artifactSha256"] = sha256(artifact)
         report["models"][parameter] = entry
+        report["parameterAvailability"][parameter] = {
+            "status": entry["status"],
+            "deploymentEligible": False,
+            "observations": len(series),
+            "usableWindows": len(y),
+        }
+    report["salinity"] = {
+        "status": report["parameterAvailability"]["SALINITY"]["status"],
+        "reason": report["parameterAvailability"]["SALINITY"].get("reason"),
+    }
     (output_dir / "manifest.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -146,6 +168,9 @@ def main() -> None:
     args = parser.parse_args()
     report = export_models(args.input, args.output_dir)
     for parameter, data in report["models"].items():
+        if data["status"] == "unavailable":
+            print(f"{parameter}: unavailable; {data['reason']}")
+            continue
         print(
             f"{parameter}: {data['status']}; validation MAE "
             f"RF={data['validation']['randomForest']['mae']:.4f}, "

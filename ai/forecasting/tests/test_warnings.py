@@ -66,9 +66,21 @@ class WarningClassificationTests(unittest.TestCase):
         self.assertIsNone(result["specificity"])
 
     def test_invalid_thresholds_rejected(self):
-        for args in [("DO", None, None), ("DO", math.nan, None), ("DO", -2, None), ("PH", 9, 7), ("SALINITY", None, 30)]:
+        invalid_cases = [
+            ("DO", None, None),
+            ("DO", math.nan, None),
+            ("DO", -2, None),
+            ("PH", 9, 7),
+            ("SALINITY", None, 71),
+            ("TURBIDITY", None, 30),
+        ]
+        for args in invalid_cases:
             with self.subTest(args=args), self.assertRaises(ValueError):
                 validate_bounds(*args)
+
+    def test_valid_salinity_thresholds_accepted(self):
+        validate_bounds("SALINITY", None, 30)
+        validate_bounds("SALINITY", 20, 40)
 
     def test_unaligned_arrays_rejected(self):
         with self.assertRaises(ValueError):
