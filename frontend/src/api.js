@@ -1,9 +1,5 @@
-/** Nitrá REST API client. No sample readings are used by this module. */
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8002/api/v1').replace(/\/$/, '');
 
-/**
- * The authentication gate stores a short-lived token for this browser tab.
- */
 export function readSessionToken() {
   try { return sessionStorage.getItem('nitra_access_token'); } catch { return null; }
 }
@@ -30,7 +26,7 @@ export async function api(path, { method = 'GET', body, signal, headers = {} } =
     try {
       const payload = await response.json();
       detail = typeof payload.detail === 'string' ? payload.detail : '';
-    } catch { /* A non-JSON response is still handled below. */ }
+    } catch {}
     if (response.status === 401 && token && token === readSessionToken() && !['/auth/login', '/auth/register'].includes(path)) window.dispatchEvent(new Event('nitra:expired'));
     throw new ApiError(detail || (response.status === 401 ? 'Sign-in required to view live pond information.' : `Request failed (${response.status}).`), response.status);
   }
@@ -44,7 +40,7 @@ export const nitraApi = {
   me: (signal) => api('/auth/me', { signal }),
   ponds: (signal) => api('/ponds', { signal }),
   latestReadings: (id, signal) => api(`${pondPath(id)}/readings/latest`, { signal }),
-  readings: (id, code, from, signal) => api(`${pondPath(id)}/readings?parameterCode=${encodeURIComponent(code)}&from=${encodeURIComponent(from)}&limit=100`, { signal }),
+  readings: (id, code, from, signal, to = new Date().toISOString()) => api(`${pondPath(id)}/readings?parameterCode=${encodeURIComponent(code)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=100`, { signal }),
   predictions: (id, signal) => api(`${pondPath(id)}/predictions/latest`, { signal }),
   alerts: (id, signal) => api(`${pondPath(id)}/alerts?status=active`, { signal }),
   recommendations: (id, signal) => api(`${pondPath(id)}/recommendations`, { signal }),
@@ -61,7 +57,7 @@ export const nitraApi = {
   }),
 };
 
-export function formatWib(value, options = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) {
+export function formatWib(value, options = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
