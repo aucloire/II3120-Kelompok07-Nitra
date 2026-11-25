@@ -1,0 +1,106 @@
+from datetime import datetime, timezone
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, aliased
+
+from app.models import AeratorCommand, AeratorCommandEvent, Alert, AppUser, Pond
+from app.models.notifications import NotificationRead
+
+FEED_LIMIT = 100
+COMMAND_STATUSES = ("queued", "dispatched", "executed", "failed", "expired")
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _alert_items(db: Session, ids: set[str] | None = None) -> list[dict]:
+    query = select(Alert, Pond.name).join(Pond, Pond.id == Alert.pond_id)
+    if ids is not None:
+        query = query.where(Alert.id.in_(ids))
+    else:
+        query = query.order_by(Alert.triggered_at.desc(), Alert.id.desc()).limit(FEED_LIMIT)
+    return [{
+        "notificationId": f"alert:{alert.id}", "kind": "alert", "pondId": alert.pond_id,
+        "pondName": pond_name, "createdAt": _utc(alert.triggered_at),
+        "alertType": alert.alert_type, "parameterCode": alert.parameter_code,
+        "alertStatus": alert.status, "targetAt": _utc(alert.target_at),
+    } for alert, pond_name in db.execute(query)]
+
+
+def _command_items(db: Session, user: AppUser, ids: set[int] | None = None) -> list[dict]:
+    queued_ids = select(
+        AeratorCommandEvent.command_id, func.min(AeratorCommandEvent.id).label("event_id")
+    ).where(AeratorCommandEvent.status == "queued").group_by(AeratorCommandEvent.command_id).subquery()
+    requester = aliased(AeratorCommandEvent)
+    query = (select(AeratorCommandEvent, AeratorCommand, Pond.name, requester, AppUser.username)
+        .select_from(AeratorCommandEvent)
+        .join(AeratorCommand, AeratorCommand.id == AeratorCommandEvent.command_id)
+        .join(Pond, Pond.id == AeratorCommand.pond_id)
+        .outerjoin(queued_ids, queued_ids.c.command_id == AeratorCommand.id)
+        .outerjoin(requester, requester.id == queued_ids.c.event_id)
+        .outerjoin(AppUser, AppUser.id == requester.actor_user_id)
+        .where(AeratorCommandEvent.status.in_(COMMAND_STATUSES)))
+    if user.role != "manager":
+        query = query.where(requester.actor_user_id == user.id)
+    if ids is not None:
+        query = query.where(AeratorCommandEvent.id.in_(ids))
+    else:
+        query = query.order_by(AeratorCommandEvent.created_at.desc(), AeratorCommandEvent.id.desc()).limit(FEED_LIMIT)
+    return [{
+        "notificationId": f"command:{event.id}", "kind": "command", "pondId": command.pond_id,
+        "pondName": pond_name, "createdAt": _utc(event.created_at), "aeratorId": command.aerator_id,
+        "commandId": command.id, "targetState": command.target_state, "commandStatus": event.status,
+        "reason": command.reason, "requestedBy": username or (requester.actor_user_id if requester else None),
+        "requesterRole": requester.actor_role if requester else None,
+    } for event, command, pond_name, requester, username in db.execute(query)]
+
+
+def get_notifications(db: Session, user: AppUser, kind: str = "all") -> dict:
+    items = []
+    if kind in ("all", "alert"):
+        items.extend(_alert_items(db))
+    if kind in ("all", "command"):
+        items.extend(_command_items(db, user))
+    items = sorted(items, key=lambda item: (item["createdAt"], item["kind"], int(item["notificationId"].split(":")[1]) if item["kind"] == "command" else item["notificationId"]), reverse=True)[:FEED_LIMIT]
+    read_ids = set(db.scalars(select(NotificationRead.notification_id).where(
+        NotificationRead.user_id == user.id,
+        NotificationRead.notification_id.in_([item["notificationId"] for item in items]),
+    ))) if items else set()
+    for item in items:
+        item["read"] = item["notificationId"] in read_ids
+    return {"notifications": items, "unreadCount": sum(not item["read"] for item in items), "limit": FEED_LIMIT}
+
+
+def mark_notifications_read(db: Session, user: AppUser, notification_ids: list[str]) -> None:
+    requested = set(notification_ids)
+    alerts, commands = set(), set()
+    for key in requested:
+        kind, _, value = key.partition(":")
+        if kind == "alert" and 0 < len(value) <= 36:
+            alerts.add(value)
+        elif kind == "command" and value.isascii() and value.isdigit() and len(value) <= 10 and 0 < int(value) <= 2147483647:
+            commands.add(int(value))
+        else:
+            raise HTTPException(status_code=422, detail="Invalid notification ID")
+    available = {item["notificationId"] for item in (
+        (_alert_items(db, alerts) if alerts else []) + (_command_items(db, user, commands) if commands else [])
+    )}
+    if requested != available:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    existing = set(db.scalars(select(NotificationRead.notification_id).where(
+        NotificationRead.user_id == user.id, NotificationRead.notification_id.in_(requested),
+    )))
+    for key in sorted(requested - existing):
+        try:
+            with db.begin_nested():
+                db.add(NotificationRead(user_id=user.id, notification_id=key))
+                db.flush()
+        except IntegrityError:
+            if db.get(NotificationRead, (user.id, key)) is None:
+                raise
+    db.commit()

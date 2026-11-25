@@ -3,6 +3,7 @@ import React from 'react';
 import alert from '../assets/icons/alert.svg';
 import arrow from '../assets/icons/arrow.svg';
 import beaker from '../assets/icons/beaker.svg';
+import bell from '../assets/icons/bell.svg';
 import bolt from '../assets/icons/bolt.svg';
 import bolt_white from '../assets/icons/bolt-white.svg';
 import check from '../assets/icons/check.svg';
@@ -27,6 +28,7 @@ const icons = {
   'alert': alert,
   'arrow': arrow,
   'beaker': beaker,
+  'bell': bell,
   'bolt': bolt,
   'bolt-white': bolt_white,
   'check': check,

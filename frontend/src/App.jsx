@@ -5,6 +5,7 @@ import Icon from './components/Icons';
 import TrendChart from './components/TrendChart';
 import Modal, { ActionButton } from './components/Modal';
 import PondSettings from './components/PondSettings';
+import Notifications from './components/Notifications';
 import waterDrop from './assets/nitra-water-drop.svg';
 import pondContour from './assets/pond-contour.svg';
 
@@ -365,6 +366,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       <span className="cultivation-context" tabIndex={0} aria-label="Cultivation context, scroll horizontally to read more"><span className="cultivation-context-content">{data.context?.cultivationDay != null ? `Day ${data.context.cultivationDay}` : 'Day —'} <b>|</b> Biomass: {data.context?.estimatedBiomassKg != null ? `~${data.context.estimatedBiomassKg} kg`:'—'} <b>|</b> {data.context?.feedingFrequencyPerDay != null ? `Feed: ${data.context.feedingFrequencyPerDay}x/day` : 'Feed: —'}</span></span>
       <button type="button" className="btn nav-edit" onClick={()=>open('thresholds')} disabled={!pondId}><Icon name="sliders"/>{role==='manager'?'Edit':'View'} Thresholds &amp; Context</button>
       <div className="gateway"><span className={`gateway-dot ${hasFreshIotData && !DEMO ? 'fresh' : ''}`}/><div><strong>{gatewayLabel}</strong><small>Last synced: {lastSync ? `${formatWib(lastSync,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB` : 'Unavailable'}</small></div></div>
+      {!DEMO && identity && <Notifications key={identity.userId} role={role} ponds={ponds} onOpenPond={setPondId}/>}
       <span className="profile-separator" aria-hidden="true"/>
       <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':identity?.username || 'Authorized'}</small></div>{!DEMO && <details className="account-menu"><summary aria-label="Account menu">▾</summary><div>{role==='manager' && <button onClick={onInvitations}>Manage invitations</button>}<button onClick={onLogout}>Sign out</button></div></details>}</div>
     </header>
