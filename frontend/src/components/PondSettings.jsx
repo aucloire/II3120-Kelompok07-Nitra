@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Dropdown from './Dropdown';
 import IconButton from './IconButton';
-import Modal, { ActionButton } from './Modal';
+import Modal, { ActionButton, useDismissGuard } from './Modal';
 import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import { nitraApi } from '../api';
 
@@ -116,9 +116,10 @@ export default function PondSettings({ pondId, role, demo, data, onClose, onSave
     ...previous, thresholds: { ...previous.thresholds, [code]: { ...previous.thresholds[code], [field]: value } },
   }));
   const changeContext = (field, value) => setDraft(previous => ({ ...previous, context: { ...previous.context, [field]: value } }));
-  const close = () => { if (!saving) onClose(); };
   const day = cultivationDay(draft?.context.stockingDate || '');
   const dirty = draft && JSON.stringify(draft) !== JSON.stringify(baseline);
+  const guard = useDismissGuard(onClose, editable && dirty, saving);
+  const close = () => guard.request();
 
   async function save(event) {
     event.preventDefault();
@@ -161,7 +162,7 @@ export default function PondSettings({ pondId, role, demo, data, onClose, onSave
     <button className="btn btn-primary" type="submit" form="pond-settings-form" disabled={saving || loading || !dirty}>{saving ? 'Saving…' : 'Save changes'}</button>
   </> : <ActionButton className="btn-primary" onClick={close}>Done</ActionButton>;
 
-  return <Modal title={`${editable ? 'Edit' : 'View'} thresholds & context`} detail={`Configured limits and cultivation details for Pond ${pondId}.`} onClose={close} footer={footer} className="settings-modal">
+  return <Modal title={`${editable ? 'Edit' : 'View'} thresholds & context`} detail={`Configured limits and cultivation details for Pond ${pondId}.`} onClose={close} confirmation={guard.confirmation} footer={footer} className="settings-modal">
     {loading && <p role="status">Loading pond settings…</p>}
     {!loading && !draft && <IconButton label="Retry loading settings" onClick={() => setRetry(value => value + 1)}/>}
     {draft && <form id="pond-settings-form" className="settings-form" onSubmit={save}>

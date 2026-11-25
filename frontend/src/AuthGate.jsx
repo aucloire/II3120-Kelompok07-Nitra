@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import IconButton from './components/IconButton';
 import App from './App';
 import Icon from './components/Icons';
-import { api, readSessionToken } from './api';
+import { api, formatWib, readSessionToken } from './api';
+import Modal from './components/Modal';
 import waterDrop from './assets/nitra-water-drop.svg';
 import pondArt from './assets/auth-ponds.svg';
 import './auth.css';
@@ -61,9 +62,8 @@ function Invitations({ onClose }) {
   const [items,setItems]=useState([]), [code,setCode]=useState(''), [error,setError]=useState(''), [busy,setBusy]=useState(false), [copied,setCopied]=useState(false);
   async function refresh(){ const data=await api('/auth/invitations'); setItems(data.invitations); }
   useEffect(()=>{refresh().catch(e=>setError(message(e)));},[]);
-  useEffect(()=>{const close=e=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[onClose]);
   async function act(path){setBusy(true);setError('');try{const result=await api(path,{method:'POST'});if(result.invitationCode){setCode(result.invitationCode);setCopied(false);}await refresh();}catch(e){setError(message(e));}finally{setBusy(false);}}
-  return <div className="modal-overlay"><section className="modal invitation-modal" role="dialog" aria-modal="true" aria-labelledby="invite-title"><div className="modal-titlebar"><h2 id="invite-title">Manage invitations</h2><button className="icon-button" onClick={onClose} aria-label="Close invitations" autoFocus>×</button></div><p className="modal-explain">Create a single-use operator invitation. Each code expires after 24 hours. Share it privately; codes are only shown once.</p>{error&&<p role="alert" className="form-error">{error}</p>}<button className="btn btn-primary" disabled={busy} onClick={()=>act('/auth/invitations')}>Generate invitation</button>{code&&<div className="invite-code"><label>New invitation code<input readOnly value={code} onFocus={e=>e.target.select()}/></label><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(code);setCopied(true);}catch{setError('Copy unavailable. Select and copy the code manually.');}}}>{copied?'Copied':'Copy'}</button></div>}<h3>Recent invitations</h3><div className="invite-list">{items.map(item=><div key={item.invitationId}><span><strong>{item.status}</strong><small>Expires {new Date(item.expiresAt).toLocaleString()}</small></span>{item.status==='active'&&<button className="btn" disabled={busy} onClick={()=>act(`/auth/invitations/${item.invitationId}/revoke`)}>Revoke</button>}</div>)}{!items.length&&<p>No invitations yet.</p>}</div></section></div>;
+  return <Modal title="Manage invitations" className="invitation-modal" onClose={()=>{if(!busy)onClose();}}><p className="modal-explain">Create a single-use operator invitation. Each code expires after 24 hours. Share it privately; codes are only shown once.</p>{error&&<p role="alert" className="form-error">{error}</p>}<button className="btn btn-primary" disabled={busy} onClick={()=>act('/auth/invitations')}>Generate invitation</button>{code&&<div className="invite-code"><label>New invitation code<input readOnly value={code} onFocus={e=>e.target.select()}/></label><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(code);setCopied(true);}catch{setError('Copy unavailable. Select and copy the code manually.');}}}>{copied?'Copied':'Copy'}</button></div>}<h3>Recent invitations</h3><div className="invite-list">{items.map(item=><div key={item.invitationId}><span><strong>{item.status}</strong><small>Expires {formatWib(item.expiresAt)} WIB</small></span>{item.status==='active'&&<button className="btn" disabled={busy} onClick={()=>act(`/auth/invitations/${item.invitationId}/revoke`)}>Revoke</button>}</div>)}{!items.length&&<p>No invitations yet.</p>}</div></Modal>;
 }
 
 export default function AuthGate(){

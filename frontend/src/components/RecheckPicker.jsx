@@ -6,7 +6,7 @@ import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import { PARAMETERS, valueLabel } from './TreatmentLog';
 import { ActionButton } from './Modal';
 
-export default function RecheckPicker({ pondId, action, performedAt, identity, demo, demoReadings, disabled, selection, onSelection, onRecorded }) {
+export default function RecheckPicker({ pondId, action, performedAt, identity, demo, demoReadings, disabled, selection, onSelection, onRecorded, onDraftChange }) {
   const [code, setCode] = useState(action.alertParameterCode || action.evaluationParameterCode || 'DO');
   const [rows, setRows] = useState([]);
   const [recorded, setRecorded] = useState(null);
@@ -41,6 +41,11 @@ export default function RecheckPicker({ pondId, action, performedAt, identity, d
     }).catch(err => {if (!controller.signal.aborted) setError(err.message);}).finally(() => {if (!controller.signal.aborted) setLoading(false);});
     return () => controller.abort();
   }, [pondId, code, from, demo, refresh]);
+
+  useEffect(() => {
+    onDraftChange(manual);
+    return () => onDraftChange(false);
+  }, [manual, onDraftChange]);
 
   async function record() {
     if (lock.current || disabled || !from) return;

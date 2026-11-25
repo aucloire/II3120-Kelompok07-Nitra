@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Dropdown from './Dropdown';
 import IconButton from './IconButton';
-import Modal, { ActionButton } from './Modal';
+import Modal, { ActionButton, useDismissGuard } from './Modal';
 import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import RecheckPicker from './RecheckPicker';
 import { ACTION_TYPES, PARAMETERS, actionLabel, evaluationLabel, eventActor, personLabel, statusLabel, triggerLabel } from './TreatmentLog';
@@ -22,6 +22,9 @@ function CreateTreatment({ type, pondId, role, identity, alerts, demo, onClose, 
   const lock = useRef(false);
   const allowed = field ? role === 'manager' : ['manager', 'operator'].includes(role);
   const options = field ? alerts.filter(a=>a.parameterCode==='DO') : alerts;
+  const initialAlert = useRef(alertId);
+  const dirty = Boolean(assignee || notes || actionType !== 'recheck' || alertId !== initialAlert.current);
+  const guard = useDismissGuard(onClose, dirty, busy);
   useEffect(() => {
     if (!field || !allowed || demo) return;
     const controller = new AbortController();
@@ -31,7 +34,7 @@ function CreateTreatment({ type, pondId, role, identity, alerts, demo, onClose, 
     }).catch(err => {if (!controller.signal.aborted) setDirectoryError(err.message);}).finally(() => {if (!controller.signal.aborted) setLoading(false);});
     return () => controller.abort();
   }, [field, allowed, demo, retry]);
-  const close = () => {if (!lock.current) onClose();};
+  const close = () => { if (!lock.current) guard.request(); };
   async function save() {
     if (lock.current || !allowed || (field && !operators.some(item=>item.userId===assignee))) return;
     lock.current = true; setBusy(true); setError('');
@@ -44,7 +47,7 @@ function CreateTreatment({ type, pondId, role, identity, alerts, demo, onClose, 
     } catch (err) {setError(err.message);}
     finally {lock.current = false; setBusy(false);}
   }
-  return <Modal title={field?'Assign field check':'Record manual action'} detail={field?`Ask field staff to verify the dissolved oxygen reading at Pond ${pondId}.`:`Document a treatment or sensor recheck for Pond ${pondId}.`} onClose={close} footer={<ActionButton className="btn-primary" disabled={!allowed || busy || (field && (!assignee || loading || !!directoryError))} onClick={save}>{busy?'Saving…':field?'Assign Field Check':'Save Action'}</ActionButton>}>
+  return <Modal title={field?'Assign field check':'Record manual action'} detail={field?`Ask field staff to verify the dissolved oxygen reading at Pond ${pondId}.`:`Document a treatment or sensor recheck for Pond ${pondId}.`} onClose={close} confirmation={guard.confirmation} footer={<ActionButton className="btn-primary" disabled={!allowed || busy || (field && (!assignee || loading || !!directoryError))} onClick={save}>{busy?'Saving…':field?'Assign Field Check':'Save Action'}</ActionButton>}>
     {field ? <><Dropdown label="Assigned to" value={assignee} disabled={busy || loading || !!directoryError || !allowed} onChange={setAssignee} options={[{value: '', label: loading ? 'Loading operators…' : 'Select field operator'}, ...operators.map(item => ({value: item.userId, label: item.username}))]}/>{directoryError && <p className="form-error" role="alert">{directoryError} <IconButton label="Retry loading operators" onClick={()=>setRetry(n=>n+1)}/></p>}{!loading && !directoryError && !operators.length && <p className="modal-note">No active operators. Create an operator account using the invitation menu.</p>}</> : <Dropdown label="Action" value={actionType} disabled={busy || !allowed} onChange={setActionType} options={Object.entries(ACTION_TYPES).map(([value, label]) => ({value, label}))}/>}
     {!!options.length && <Dropdown label="Related alert" value={alertId} disabled={busy || !allowed} onChange={setAlertId} options={[{value: '', label: 'No linked alert'}, ...options.map(alert => ({value: alert.alertId, label: `${PARAMETERS[alert.parameterCode]?.label || alert.parameterCode} · ${alert.alertType} · ${formatWib(alert.triggeredAt)}`}))]}/>}
     <label className="field"><span>{field?'Instructions (optional)':'Post-treatment observation'}</span><textarea rows="2" maxLength={2000} disabled={busy || !allowed} value={notes} onChange={e=>setNotes(e.target.value)} placeholder={field?'Enter field check instructions':'Enter an observation; link measured results in the treatment log'}/></label>
@@ -71,6 +74,9 @@ function TreatmentDetail({ action, pondId, identity, role, command: latestComman
     return () => { controller.abort(); clearTimeout(timer); };
   }, [demo, latestCommand, pondId, action.aeratorId, action.aeratorCommandId]);
   const [performedAt, setPerformedAt] = useState(()=>wibInput(action.performedAt || Date.now()));
+  const initialTime = useRef(performedAt);
+  const initialNotes = useRef(action.notes || '');
+  const [readingDraft, setReadingDraft] = useState(false);
   const [notes, setNotes] = useState(action.notes || '');
   const [selection, setSelection] = useState('');
   const [busy, setBusy] = useState(false);
@@ -86,12 +92,15 @@ function TreatmentDetail({ action, pondId, identity, role, command: latestComman
   const lateRecheck = completed && !action.recheckReadingId;
   const showRecheck = editable && !cancelled && (!completed || lateRecheck) && canComplete;
   const blocked = busy || recording;
-  const close = () => {if (!lock.current && !recording) onClose();};
+  const editing = editable && !cancelled && (!completed || (lateRecheck && canComplete));
+  const dirty = editing && (notes !== initialNotes.current || performedAt !== initialTime.current || Boolean(selection) || readingDraft);
+  const guard = useDismissGuard(onClose, dirty, blocked);
+  const close = () => { if (!lock.current && !recording) guard.request(); };
   const changeTime = value => {setPerformedAt(value);setSelection('');};
   async function save(status) {
     if (lock.current || recording || !editable || cancelled) return;
     if (status==='cancelled' && !cancelConfirm) {setCancelConfirm(true);return;}
-    if (status==='completed' && !canComplete) return;
+    if (status==='completed' && (!canComplete || readingDraft)) return;
     setError('');
     let body;
     try {
@@ -117,15 +126,15 @@ function TreatmentDetail({ action, pondId, identity, role, command: latestComman
     finally {lock.current = false;setBusy(false);}
   }
   const events = action.events || [];
-  return <Modal title="Treatment details" detail={`Pond ${pondId} · ${actionLabel(action)}`} onClose={close} className="treatment-modal" footer={<><ActionButton className="btn-secondary" disabled={blocked} onClick={close}>Done</ActionButton>{editable && lateRecheck && <ActionButton className="btn-primary" disabled={blocked || !selection || !canComplete} onClick={()=>save('completed')}>Link recheck</ActionButton>}{editable && !completed && !cancelled && <><ActionButton className="btn-secondary" disabled={blocked || !canCancel} onClick={()=>save('cancelled')}>{cancelConfirm?'Confirm cancellation':'Cancel action'}</ActionButton><ActionButton className="btn-primary" disabled={blocked || !canComplete || !performedAt} onClick={()=>save('completed')}>{busy?'Saving…':'Record Result & Complete'}</ActionButton></>}</>}>
-    <dl className="command-audit treatment-summary"><dt>Action ID</dt><dd>{action.actionId}</dd><dt>Status</dt><dd>{statusLabel(action.status)}</dd><dt>Assigned to</dt><dd>{personLabel(action.assigneeUsername,action.assigneeId)}</dd><dt>Trigger</dt><dd>{triggerLabel(action)}{action.alertParameterCode?` · ${PARAMETERS[action.alertParameterCode]?.label || action.alertParameterCode}`:''}</dd><dt>Recorded at (WIB)</dt><dd>{formatWib(action.createdAt)}</dd><dt>Performed at (WIB)</dt><dd>{formatWib(action.performedAt)}</dd>{action.aeratorCommandId && <><dt>Aerator command</dt><dd>{latestCommand ? <button type="button" className="log-command" onClick={()=>onCommand(action.aeratorCommandId)} disabled={blocked}>{command?.commandStatus}</button> : command?.commandStatus || 'Unavailable'}</dd></>}{action.recheckReadingId && <><dt>Recheck reading</dt><dd>{action.recheckReadingId}</dd></>}<dt>Evaluation</dt><dd className={`treatment-evaluation ${action.evaluationStatus || ''}`}>{evaluationLabel(action)}</dd></dl>
+  return <Modal title="Treatment details" detail={`Pond ${pondId} · ${actionLabel(action)}`} onClose={close} confirmation={guard.confirmation} className="treatment-modal" footer={<>{!editing && <ActionButton className="btn-primary" disabled={blocked} onClick={close}>Done</ActionButton>}{editing && lateRecheck && <ActionButton className="btn-primary" disabled={blocked || readingDraft || !selection || !canComplete} onClick={()=>save('completed')}>Link recheck</ActionButton>}{editable && !completed && !cancelled && <><ActionButton className="btn-secondary" disabled={blocked || !canCancel} onClick={()=>save('cancelled')}>{cancelConfirm?'Confirm cancellation':'Cancel action'}</ActionButton><ActionButton className="btn-primary" disabled={blocked || readingDraft || !canComplete || !performedAt} onClick={()=>save('completed')}>{busy?'Saving…':'Record Result & Complete'}</ActionButton></>}</>}>
+    <dl className="command-audit treatment-summary"><dt>Action ID</dt><dd>{action.actionId}</dd><dt>Status</dt><dd>{statusLabel(action.status)}</dd><dt>Assigned to</dt><dd>{personLabel(action.assigneeUsername,action.assigneeId)}</dd><dt>Trigger</dt><dd>{triggerLabel(action)}{action.alertParameterCode?` · ${PARAMETERS[action.alertParameterCode]?.label || action.alertParameterCode}`:''}</dd><dt>Recorded at (WIB)</dt><dd>{formatWib(action.createdAt)}</dd><dt>Performed at (WIB)</dt><dd>{formatWib(action.performedAt)}</dd>{action.aeratorCommandId && <><dt>Aerator command</dt><dd>{latestCommand ? <button type="button" className="log-command" onClick={()=>guard.request(()=>onCommand(action.aeratorCommandId))} disabled={blocked}>{command?.commandStatus}</button> : command?.commandStatus || 'Unavailable'}</dd></>}{action.recheckReadingId && <><dt>Recheck reading</dt><dd>{action.recheckReadingId}</dd></>}<dt>Evaluation</dt><dd className={`treatment-evaluation ${action.evaluationStatus || ''}`}>{evaluationLabel(action)}</dd></dl>
     {action.evaluationStatus==='unavailable' && <p className="modal-note">{action.alertType==='actual' ? 'A validated post-treatment reading and an actual alert baseline are needed for evaluation.' : 'No actual alert baseline is linked. A recorded recheck does not establish treatment impact by itself.'}</p>}
     {!editable && <p className="modal-note">This action is assigned to another operator. You can review its history but cannot update it.</p>}
     {editable && !completed && !cancelled && <><label className="field"><span>Observation</span><textarea rows="2" maxLength={2000} value={notes} disabled={blocked} onChange={e=>setNotes(e.target.value)} placeholder="Record field observations"/></label><FeedingPicker label="Treatment time" value={performedAt} onChange={changeTime} disabled={blocked}/>{!canComplete && <p className="modal-note">The aerator command must be reported executed before this treatment can be completed. This does not by itself verify physical operation.</p>}</>}
     {(completed || cancelled || !editable) && action.notes && <div className="treatment-observation"><h3>Observation</h3><p>{action.notes}</p></div>}
-    {showRecheck && <RecheckPicker pondId={pondId} action={action} performedAt={performedAt} identity={identity} demo={demo} demoReadings={demoReadings} disabled={busy} selection={selection} onSelection={setSelection} onRecorded={setRecording}/>}
+    {showRecheck && <RecheckPicker pondId={pondId} action={action} performedAt={performedAt} identity={identity} demo={demo} demoReadings={demoReadings} disabled={busy} selection={selection} onSelection={setSelection} onRecorded={setRecording} onDraftChange={setReadingDraft}/>}
     {editable && !completed && !cancelled && !selection && canComplete && <p className="modal-note">You may complete the action without a recheck and link a validated reading later. Evaluation will remain unavailable until sufficient evidence exists.</p>}
-    {cancelConfirm && <p className="aerator-warning" role="alert">Cancel this treatment record? This does not send a command to the aerator.</p>}
+    {cancelConfirm && <p className="aerator-warning" role="alert">Cancel this treatment record? Unsaved input will be discarded. This does not send a command to the aerator.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <section className="treatment-events"><h3>Activity history</h3>{events.length ? <ol>{events.map((event,i)=><li key={`${event.createdAt}-${i}`}><strong>{statusLabel(event.status)}</strong><span>{eventActor(event)} · {event.actorRole?.replaceAll('_',' ')} · {formatWib(event.createdAt)} WIB</span>{event.notes && <p>{event.notes}</p>}</li>)}</ol> : <p className="modal-note">No activity records available.</p>}</section>
   </Modal>;
