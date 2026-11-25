@@ -17,7 +17,7 @@ def read_notifications(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[AppUser, Depends(require_bearer_user)],
     response: Response,
-    kind: Literal["all", "alert", "command"] = "all",
+    kind: Literal["all", "alert", "command", "treatment"] = "all",
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     return get_notifications(db, user, kind)

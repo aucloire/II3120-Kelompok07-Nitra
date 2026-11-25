@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { nitraApi, formatWib, safeNumber, readSessionToken, formatThreshold } from './api';
 import { demoPonds, makeDemoData } from './demo';
 import Icon from './components/Icons';
@@ -6,6 +6,8 @@ import TrendChart from './components/TrendChart';
 import Modal, { ActionButton } from './components/Modal';
 import PondSettings from './components/PondSettings';
 import Notifications from './components/Notifications';
+import TreatmentDialog from './components/TreatmentDialog';
+import TreatmentLog from './components/TreatmentLog';
 import waterDrop from './assets/nitra-water-drop.svg';
 import pondContour from './assets/pond-contour.svg';
 
@@ -26,7 +28,7 @@ const CODES = ['DO', 'TEMPERATURE', 'PH', 'SALINITY'];
 const LABELS = { DO: 'Dissolved Oxygen (DO)', TEMPERATURE: 'Water Temperature', PH: 'Water pH', SALINITY: 'Salinity' };
 const UNITS = { DO: 'mg/L', TEMPERATURE: '°C', PH: '', SALINITY: 'ppt' };
 const ICONS = { DO: 'drop', TEMPERATURE: 'thermometer', PH: 'beaker', SALINITY: 'waves' };
-const INITIAL = { readings: [], predictions: [], thresholds: [], history: [], alerts: [], recommendations: [], actions: [], devices: [], context: null, aerator: null };
+const INITIAL = { readings: [], predictions: [], thresholds: [], history: [], alerts: [], recommendations: [], actions: [], myActions: [], devices: [], context: null, aerator: null };
 
 function dateFromRange(range) {
   return new Date(Date.now() - (range === '7D' ? 7 * 24 : range === '24H' ? 24 : 6) * 3600 * 1000).toISOString();
@@ -72,7 +74,7 @@ function MetricCard({ code, data }) {
   );
 }
 
-function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, onFieldCheck, onDemoStatus, ponds, selectPond, data, form, setForm, command, role, canControl, retryCommand, openHistory, reviewCommand, statusProblem }) {
+function ModalBody({ modal, close, pending, problem, onAuthorize, onDemoStatus, ponds, selectPond, data, form, setForm, command, role, canControl, retryCommand, openHistory, reviewCommand, statusProblem }) {
   if (!modal) return null;
   const target = modal.target || 'on';
   const modalFooter = (action, actionLabel, disabled = false, secondary = 'Cancel') => <><ActionButton className="btn-secondary" onClick={close}>{secondary}</ActionButton><ActionButton className="btn-primary" disabled={pending || disabled} onClick={action}>{pending ? 'Submitting…' : actionLabel}</ActionButton></>;
@@ -117,16 +119,6 @@ function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, 
     {statusProblem && <p className="form-error" role="alert">{statusProblem}</p>}
     <div className="command-history">{(data.aerator?.recentCommands || []).map(item => <button type="button" key={item.commandId} className="command-history-item" onClick={()=>reviewCommand(item.commandId)}><span className="command-history-heading"><strong>Turn {item.targetState.toUpperCase()}</strong><Badge tone={commandTone(item)}>{item.commandStatus}</Badge></span><span>{actorLabel(item)}</span><span>{formatWib(item.createdAt)} WIB</span><span className="command-history-reason">{item.reason}</span></button>)}{!data.aerator?.recentCommands?.length && <p className="modal-note">No command history available.</p>}</div>
   </Modal>;
-  if (modal.type === 'field') return <Modal title="Assign field check" detail={`Ask field staff to verify the dissolved oxygen reading at Pond ${modal.pondId}.`} onClose={close} footer={modalFooter(onFieldCheck,'Assign Field Check',true)}>
-    <label className="field"><span>Assigned to</span><div className="readonly-value">Field Staff</div></label>
-    <p className="modal-note">Requires approval: backend has no staff directory to select a valid assignee ID. Assignment is not sent until this workflow is designed.</p>
-  </Modal>;
-  if (modal.type === 'manual') return <Modal title="Record manual action" detail={`Document a treatment or sensor recheck for Pond ${modal.pondId}.`} onClose={close} footer={modalFooter(onSaveManual,'Save Action',!form.actionType)}>
-    <label className="field"><span>Action</span><select value={form.actionType} onChange={e => setForm({...form,actionType:e.target.value})}><option value="recheck">Field Sensor Recheck</option><option value="aeration">Manual Aeration</option><option value="other">Other Water Quality Treatment</option></select></label>
-    <label className="field"><span>Post-treatment observation</span><textarea rows="2" maxLength={2000} value={form.notes} onChange={e => setForm({...form,notes:e.target.value})} placeholder="Enter an observation; measured results require a linked reading" /></label>
-    {feedback}
-  </Modal>;
-  if (modal.type === 'saved') return <Modal title="Treatment log preview" detail="The manual action was recorded in the treatment history." onClose={close} footer={<ActionButton className="btn-primary" onClick={close}>Done</ActionButton>}><p>Post-treatment impact remains pending until a validated recheck reading is linked.</p></Modal>;
   return null;
 }
 
@@ -146,6 +138,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const [historyKey, setHistoryKey] = useState(null);
   const [role, setRole] = useState(DEMO ? 'manager' : identity?.role || null);
   const [modal, setModal] = useState(null);
+  const [detailRecord, setDetailRecord] = useState(null);
   const [form, setForm] = useState({ reason: '', actionType: 'recheck', notes: '' });
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
@@ -197,6 +190,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         alerts: nitraApi.alerts(pondId, controller.signal),
         recommendations: nitraApi.recommendations(pondId, controller.signal),
         actions: nitraApi.actions(pondId, controller.signal),
+        myActions: identity?.role === 'operator' ? nitraApi.myActions(pondId, controller.signal).then(result=>({myActions: result.actions || []})) : Promise.resolve({myActions: []}),
         devices: nitraApi.devices(pondId, controller.signal),
         context: nitraApi.context(pondId, controller.signal),
       };
@@ -219,7 +213,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
     };
     request();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [pondId, refresh]);
+  }, [pondId, refresh, identity?.role]);
 
   useEffect(() => {
     if (!pondId) return;
@@ -279,7 +273,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
     setForm({ reason: '', actionType:'recheck', notes:'' });
     setModal({type, pondId, ...extra});
   }, [pondId]);
-  const close = useCallback(() => { if (!pending) {setModal(null);setProblem('');} }, [pending]);
+  const close = useCallback(() => { if (!pending) {setModal(null);setDetailRecord(null);setProblem('');} }, [pending]);
   const reload = useCallback(() => { setRefresh(v => v + 1); setAeratorRefresh(v => v + 1); }, []);
   const onSettingsSaved = ({ thresholds, context }) => {
     setData(previous => ({
@@ -319,14 +313,34 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       setAeratorRefresh(v => v+1);
     } finally { submitLock.current = false; setPending(false); }
   };
-  const onSaveManual = async () => {
-    setPending(true); setProblem('');
-    try {
-      if (!DEMO) await nitraApi.createAction(pondId, { decisionType:'manual_action', actionType:form.actionType, notes:form.notes.trim()||null });
-      setModal({type:'saved',pondId});
-      if (!DEMO) reload();
-    } catch (e) {setProblem(e.message);} finally {setPending(false);}
+  const onTreatmentCreated = action => {
+    setData(previous=>({...previous,actions:[action,...previous.actions.filter(item=>item.actionId!==action.actionId)]}));
+    setModal({type:'treatment-saved',pondId,actionId:action.actionId,assigned:action.decisionType==='field_check'});
+    if (!DEMO) reload();
   };
+  const onTreatmentChanged = (actionId, result, body) => {
+    setData(previous=>({...previous,actions:previous.actions.map(item=>item.actionId===actionId ? {...item,...body,...result,...(DEMO?{events:[...(item.events || []),{eventType:'updated',status:result.status,actorRole:role,actorUsername:'Demo manager',notes:body.notes,createdAt:result.updatedAt}]}:{})} : item)}));
+    setData(previous=>({...previous,myActions:(previous.myActions || []).map(item=>item.actionId===actionId ? {...item,...body,...result} : item)}));
+    if (!DEMO) reload();
+  };
+  const reviewTreatment = actionId => open('treatment',{actionId});
+  const openAssignment = (id, actionId) => {
+    setPondId(id);
+    setProblem('');
+    setModal({type:'treatment',pondId:id,actionId});
+  };
+  const detailId = modal?.type === 'treatment' ? modal.actionId : null;
+  const detailPond = modal?.type === 'treatment' ? modal.pondId : null;
+  const currentDetail = detailPond === pondId ? [...data.actions, ...(data.myActions || [])].find(item=>item.actionId===detailId) : null;
+  const fetchedDetail = detailRecord?.pondId === detailPond && detailRecord?.actionId === detailId ? detailRecord : null;
+  useEffect(() => {
+    if (DEMO || !detailId || !detailPond || currentDetail) return;
+    const controller = new AbortController();
+    nitraApi.action(detailPond,detailId,controller.signal).then(result=>{
+      if (!controller.signal.aborted) setDetailRecord({pondId:detailPond,actionId:detailId,action:result.actions?.[0],error:result.actions?.length ? '' : 'Treatment record not found.'});
+    }).catch(err=>{if (!controller.signal.aborted) setDetailRecord({pondId:detailPond,actionId:detailId,error:err.message});});
+    return ()=>controller.abort();
+  }, [detailId,detailPond,Boolean(currentDetail),refresh]);
   const onDemoStatus = status => setData(previous => {
     const aerator = previous.aerator;
     const updated = {...aerator.latestCommand, commandStatus:status, updatedAt:new Date().toISOString(), confirmationLevel:status==='executed'?'controller_reported':'unavailable'};
@@ -356,7 +370,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
     ? `AI forecasts ${safeNumber(predictionDo.predictedValue)} mg/L in ${predictionDo.horizonMinutes} minutes${minDo!=null?` (minimum ${safeNumber(minDo)} mg/L)`:''}. ${freshDo?`Current reading is ${safeNumber(readingDo.value)} mg/L.`:'Current reading unavailable.'}`
     : activeDoAlert?.alertType==='actual' ? 'A validated measurement is outside the configured threshold.'
       : 'A water quality alert is active. Review the latest validated data.';
-  const alertsById = useMemo(()=>new Map(data.alerts.map(a=>[a.alertId,a])),[data.alerts]);
+  const treatmentModal = ['field','manual','treatment','treatment-saved'].includes(modal?.type);
 
   return <div className="dashboard-root">
     <header className="global-nav">
@@ -366,7 +380,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       <span className="cultivation-context" tabIndex={0} aria-label="Cultivation context, scroll horizontally to read more"><span className="cultivation-context-content">{data.context?.cultivationDay != null ? `Day ${data.context.cultivationDay}` : 'Day —'} <b>|</b> Biomass: {data.context?.estimatedBiomassKg != null ? `~${data.context.estimatedBiomassKg} kg`:'—'} <b>|</b> {data.context?.feedingFrequencyPerDay != null ? `Feed: ${data.context.feedingFrequencyPerDay}x/day` : 'Feed: —'}</span></span>
       <button type="button" className="btn nav-edit" onClick={()=>open('thresholds')} disabled={!pondId}><Icon name="sliders"/>{role==='manager'?'Edit':'View'} Thresholds &amp; Context</button>
       <div className="gateway"><span className={`gateway-dot ${hasFreshIotData && !DEMO ? 'fresh' : ''}`}/><div><strong>{gatewayLabel}</strong><small>Last synced: {lastSync ? `${formatWib(lastSync,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB` : 'Unavailable'}</small></div></div>
-      {!DEMO && identity && <Notifications key={identity.userId} role={role} ponds={ponds} onOpenPond={setPondId}/>}
+      {!DEMO && identity && <Notifications key={identity.userId} role={role} ponds={ponds} onOpenPond={setPondId} onOpenTreatment={openAssignment}/>}
       <span className="profile-separator" aria-hidden="true"/>
       <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':identity?.username || 'Authorized'}</small></div>{!DEMO && <details className="account-menu"><summary aria-label="Account menu">▾</summary><div>{role==='manager' && <button onClick={onInvitations}>Manage invitations</button>}<button onClick={onLogout}>Sign out</button></div></details>}</div>
     </header>
@@ -402,12 +416,8 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
           </section>
         </div>
       </div>
-      <section className="panel log-panel"><div className="log-title"><h2>Treatment &amp; evaluation log</h2><ActionButton className="btn-secondary" icon="plus" onClick={()=>open('manual')} disabled={!pondId || (!DEMO && role!=='manager')}>Record Manual Action</ActionButton></div>
-        <div className="log-scroll"><table><thead><tr><th>Action ID</th><th>Timestamp (WIB)</th><th>Trigger Type</th><th>Decision / Command</th><th>Executor / Status</th><th>Post-Treatment Impact</th></tr></thead><tbody>
-          {data.actions.length ? data.actions.map(a => <tr key={a.actionId}><td className="action-id">{a.actionId}</td><td>{formatWib(a.createdAt)}</td><td>{alertsById.get(a.alertId)?.alertType==='actual'?'Actual Alert':a.alertId?'Predictive Alert': 'Manual Action'}</td><td className="action-decision">{a.actionType==='aeration'?`Turn ON Aerator ${a.aeratorId||AERATOR_ID}`:a.actionType==='aeration_shutdown'?`Turn OFF Aerator ${a.aeratorId||AERATOR_ID}`:a.actionType==='recheck'?'Field Sensor Recheck':a.actionType?.replaceAll('_',' ')||a.decisionType?.replaceAll('_',' ')||'—'}</td><td>{a.aeratorCommandId && data.aerator?.recentCommands?.find(c=>c.commandId===a.aeratorCommandId) ? <button type="button" className="log-command" onClick={()=>reviewCommand(a.aeratorCommandId)}>{actorLabel(data.aerator.recentCommands.find(c=>c.commandId===a.aeratorCommandId))} · {data.aerator.recentCommands.find(c=>c.commandId===a.aeratorCommandId).commandStatus}</button> : a.status?.replaceAll('_',' ')||'—'}</td><td className={a.evaluationStatus==='improved'?'improved':''}>{a.evaluationStatus==='improved'&&a.evaluationBeforeValue!=null&&a.evaluationAfterValue!=null ? `DO improved ${safeNumber(a.evaluationBeforeValue)} → ${safeNumber(a.evaluationAfterValue)} mg/L` : a.evaluationStatus==='pending'?'Pending evaluation':a.evaluationStatus==='unavailable'?'Evaluation unavailable':a.evaluationStatus||'—'}</td></tr>) : <tr><td colSpan="6" className="empty-row">{loading?'Loading treatment history…':'No treatment actions recorded for this pond.'}</td></tr>}
-        </tbody></table></div>
-      </section>
+      <TreatmentLog key={role} actions={data.actions} myActions={data.myActions || []} role={role} alerts={data.alerts} commands={data.aerator?.recentCommands || []} loading={loading} canRecord={Boolean(pondId && ['manager','operator'].includes(role))} onRecord={()=>open('manual')} onDetails={reviewTreatment}/>
     </main>
-    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onSaveManual={onSaveManual} onFieldCheck={()=>{}} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
+    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : treatmentModal ? <TreatmentDialog key={`${modal.pondId}/${modal.type}/${modal.actionId || ''}`} modal={modal} action={modal.type==='treatment' ? currentDetail || fetchedDetail?.action : data.actions.find(item=>item.actionId===modal.actionId)} detailError={fetchedDetail?.error} detailLoading={!DEMO && modal.type==='treatment' && !currentDetail && !fetchedDetail} identity={identity} role={role} data={data} demo={DEMO} onClose={close} onCreated={onTreatmentCreated} onChanged={onTreatmentChanged} onDetails={reviewTreatment} onCommand={reviewCommand}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
   </div>;
 }

@@ -4,16 +4,16 @@ import Icon from './Icons';
 const pad = n => String(n).padStart(2, '0');
 const dateKey = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 export const wibInput = value => value == null || value === '' ? '' : new Date(new Date(value).getTime() + 25200000).toISOString().slice(0, 16);
-export function parseFeeding(value) {
+export function parseFeeding(value, label = 'Last feeding') {
   if (!value) return null;
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Enter last feeding as YYYY-MM-DD and HH:mm (WIB).');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error(`Enter ${label.toLowerCase()} as YYYY-MM-DD and HH:mm (WIB).`);
   const date = new Date(`${value}+07:00`);
-  if (!Number.isFinite(date.getTime()) || wibInput(date) !== value) throw new Error('Enter a valid feeding date and time.');
-  if (date.getTime() > Date.now()) throw new Error('Last feeding must not be in the future.');
+  if (!Number.isFinite(date.getTime()) || wibInput(date) !== value) throw new Error(`Enter a valid ${label.toLowerCase()} date and time.`);
+  if (date.getTime() > Date.now()) throw new Error(`${label} must not be in the future.`);
   return date.toISOString();
 }
 
-export default function FeedingPicker({ value, onChange, disabled, dateOnly = false }) {
+export default function FeedingPicker({ value, onChange, disabled, dateOnly = false, label = dateOnly ? 'Stocking date' : 'Last feeding' }) {
   const [open, setOpen] = useState(false);
   const today = wibInput(Date.now()).slice(0, 10);
   const [date = '', time = ''] = value.split('T');
@@ -33,11 +33,11 @@ export default function FeedingPicker({ value, onChange, disabled, dateOnly = fa
     setOpen(!open);
   };
   return <div className={`field ${dateOnly ? 'settings-stocking' : 'settings-feeding'}`}>
-    <span>{dateOnly ? 'Stocking date (WIB)' : 'Last feeding (WIB)'}</span>
+    <span>{label} (WIB)</span>
     <div className={`feeding-fields ${dateOnly ? 'date-only' : ''}`}>
-      <input type="text" aria-label={dateOnly ? 'Stocking date (YYYY-MM-DD)' : 'Feeding date (YYYY-MM-DD)'} placeholder="YYYY-MM-DD" maxLength={10} value={date} disabled={disabled} onChange={e => update(e.target.value, time)}/>
-      {!dateOnly && <input type="text" aria-label="Feeding time (HH:mm)" placeholder="HH:mm" maxLength={5} value={time} disabled={disabled} onChange={e => update(date, e.target.value)}/>}
-      <button type="button" className="feeding-trigger" aria-label={dateOnly ? 'Choose stocking date' : 'Choose feeding date and time'} aria-expanded={open && !disabled} disabled={disabled} onClick={toggle}><Icon name="clock"/></button>
+      <input type="text" aria-label={`${label} date (YYYY-MM-DD)`} placeholder="YYYY-MM-DD" maxLength={10} value={date} disabled={disabled} onChange={e => update(e.target.value, time)}/>
+      {!dateOnly && <input type="text" aria-label={`${label} time (HH:mm)`} placeholder="HH:mm" maxLength={5} value={time} disabled={disabled} onChange={e => update(date, e.target.value)}/>}
+      <button type="button" className="feeding-trigger" aria-label={`Choose ${label.toLowerCase()}${dateOnly ? '' : ' date and time'}`} aria-expanded={open && !disabled} disabled={disabled} onClick={toggle}><Icon name="clock"/></button>
       <button type="button" className="feeding-shortcut" disabled={disabled} onClick={() => { onChange(dateOnly ? today : wibInput(Date.now())); setOpen(false); }}>{dateOnly ? 'Today' : 'Now'}</button>
     </div>
     {open && !disabled && <div className="feeding-calendar">

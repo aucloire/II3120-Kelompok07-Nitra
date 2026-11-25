@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class NotificationItem(BaseModel):
     notificationId: str
-    kind: Literal["alert", "command"]
+    kind: Literal["alert", "command", "treatment"]
     pondId: str
     pondName: str
     createdAt: datetime
@@ -22,6 +22,12 @@ class NotificationItem(BaseModel):
     reason: str | None = None
     requestedBy: str | None = None
     requesterRole: str | None = None
+    actionId: str | None = None
+    actionType: str | None = None
+    treatmentEvent: Literal["assigned", "completed"] | None = None
+    treatmentStatus: str | None = None
+    actorUsername: str | None = None
+    assigneeUsername: str | None = None
 
 
 class NotificationFeed(BaseModel):

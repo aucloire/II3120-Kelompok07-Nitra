@@ -68,6 +68,7 @@ class ActionEventResponse(BaseModel):
     status: ActionStatus
     actorRole: Literal["manager_key", "operator_key", "manager", "operator"]
     actorUserId: str | None = None
+    actorUsername: str | None = None
     notes: str | None
     createdAt: datetime
 
@@ -78,6 +79,9 @@ class ActionRecord(BaseModel):
     actionType: str | None
     assigneeId: str | None
     alertId: str | None
+    alertType: str | None = None
+    alertParameterCode: str | None = None
+    assigneeUsername: str | None = None
     status: ActionStatus
     notes: str | None
     aeratorId: str | None

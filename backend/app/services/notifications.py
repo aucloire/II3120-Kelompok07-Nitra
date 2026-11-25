@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
-from app.models import AeratorCommand, AeratorCommandEvent, Alert, AppUser, Pond
+from app.models import ActionEvent, AeratorCommand, AeratorCommandEvent, Alert, AppUser, Pond, TreatmentAction
 from app.models.notifications import NotificationRead
 
 FEED_LIMIT = 100
@@ -60,13 +60,46 @@ def _command_items(db: Session, user: AppUser, ids: set[int] | None = None) -> l
     } for event, command, pond_name, requester, username in db.execute(query)]
 
 
+def _treatment_items(db: Session, user: AppUser, ids: set[int] | None = None) -> list[dict]:
+    assignee = aliased(AppUser)
+    query = (select(ActionEvent, TreatmentAction, Pond.name, AppUser.username, assignee.username)
+        .join(TreatmentAction, TreatmentAction.id == ActionEvent.action_id)
+        .join(Pond, Pond.id == TreatmentAction.pond_id)
+        .outerjoin(AppUser, AppUser.id == ActionEvent.actor_user_id)
+        .outerjoin(assignee, assignee.id == TreatmentAction.assignee_id))
+    if user.role == "manager":
+        first_completion = (select(func.min(ActionEvent.id).label("event_id"))
+            .where(ActionEvent.status == "completed", ActionEvent.event_type == "updated")
+            .group_by(ActionEvent.action_id).subquery())
+        query = query.join(first_completion, first_completion.c.event_id == ActionEvent.id)
+    else:
+        query = query.where(
+            TreatmentAction.assignee_id == user.id,
+            TreatmentAction.decision_type == "field_check",
+            ActionEvent.event_type == "created", ActionEvent.status == "assigned",
+        )
+    if ids is not None:
+        query = query.where(ActionEvent.id.in_(ids))
+    else:
+        query = query.order_by(ActionEvent.created_at.desc(), ActionEvent.id.desc()).limit(FEED_LIMIT)
+    return [{
+        "notificationId": f"treatment:{event.id}", "kind": "treatment", "pondId": action.pond_id,
+        "pondName": pond_name, "createdAt": _utc(event.created_at), "actionId": action.id,
+        "actionType": action.action_type, "treatmentEvent": event.status,
+        "treatmentStatus": action.status, "actorUsername": username,
+        "assigneeUsername": assigned_username, "reason": event.notes,
+    } for event, action, pond_name, username, assigned_username in db.execute(query)]
+
+
 def get_notifications(db: Session, user: AppUser, kind: str = "all") -> dict:
     items = []
     if kind in ("all", "alert"):
         items.extend(_alert_items(db))
     if kind in ("all", "command"):
         items.extend(_command_items(db, user))
-    items = sorted(items, key=lambda item: (item["createdAt"], item["kind"], int(item["notificationId"].split(":")[1]) if item["kind"] == "command" else item["notificationId"]), reverse=True)[:FEED_LIMIT]
+    if kind in ("all", "treatment"):
+        items.extend(_treatment_items(db, user))
+    items = sorted(items, key=lambda item: (item["createdAt"], item["kind"], int(item["notificationId"].split(":")[1]) if item["kind"] != "alert" else item["notificationId"]), reverse=True)[:FEED_LIMIT]
     read_ids = set(db.scalars(select(NotificationRead.notification_id).where(
         NotificationRead.user_id == user.id,
         NotificationRead.notification_id.in_([item["notificationId"] for item in items]),
@@ -78,17 +111,17 @@ def get_notifications(db: Session, user: AppUser, kind: str = "all") -> dict:
 
 def mark_notifications_read(db: Session, user: AppUser, notification_ids: list[str]) -> None:
     requested = set(notification_ids)
-    alerts, commands = set(), set()
+    alerts, commands, treatments = set(), set(), set()
     for key in requested:
         kind, _, value = key.partition(":")
         if kind == "alert" and 0 < len(value) <= 36:
             alerts.add(value)
-        elif kind == "command" and value.isascii() and value.isdigit() and len(value) <= 10 and 0 < int(value) <= 2147483647:
-            commands.add(int(value))
+        elif kind in ("command", "treatment") and value.isascii() and value.isdigit() and len(value) <= 10 and 0 < int(value) <= 2147483647:
+            (commands if kind == "command" else treatments).add(int(value))
         else:
             raise HTTPException(status_code=422, detail="Invalid notification ID")
     available = {item["notificationId"] for item in (
-        (_alert_items(db, alerts) if alerts else []) + (_command_items(db, user, commands) if commands else [])
+        (_alert_items(db, alerts) if alerts else []) + (_command_items(db, user, commands) if commands else []) + (_treatment_items(db, user, treatments) if treatments else [])
     )}
     if requested != available:
         raise HTTPException(status_code=404, detail="Notification not found")
