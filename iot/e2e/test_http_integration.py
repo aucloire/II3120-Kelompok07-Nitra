@@ -4,6 +4,8 @@ This suite intentionally refuses to run against any ordinary/development databas
 The runner creates a disposable nitra_iot_e2e_* DB before invoking these tests.
 """
 
+import hashlib
+import json
 import os
 import secrets
 import socket
@@ -19,8 +21,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.models import AeratorCommand, Pond, Prediction
+from app.models import AeratorCommand, Alert, Pond, Prediction
 from app.models.users import AppUser
+from ai.forecasting.features import FEATURE_COUNT, FEATURE_SCHEMA_VERSION
+from ai.shadow_inference import run_telemetry
 from iot.simulator.send_readings import IngestError, build_payload, endpoint, post_reading
 from iot.telemetry_preflight import run_preflight
 
@@ -221,3 +225,133 @@ def test_post_timeout_does_not_retry_when_delivery_is_uncertain(env):
             )
     assert len(calls) == 1
     assert _get_history(env, "E2E-REJECT") == []
+
+
+# AI shadow E2E: real HTTP from an isolated PostgreSQL runner, no model unpickling.
+# Dedicated test ponds keep these cases independent of the existing IoT tests.
+
+
+def _create_shadow_pond(env, pond_id):
+    with Session(env["engine"]) as db:
+        db.add(Pond(id=pond_id, name="Isolated AI Shadow E2E"))
+        db.commit()
+
+
+def _shadow_side_effect_counts(env):
+    with Session(env["engine"]) as db:
+        return tuple(
+            db.scalar(select(func.count()).select_from(model))
+            for model in (Prediction, Alert, AeratorCommand)
+        )
+
+
+def _mock_research_manifest(tmp_path):
+    """Valid research METADATA, but deliberately NOT a loadable model artifact.
+
+    Telemetry shadow is required to inspect the digest without unpickling; a
+    non-joblib sentinel makes that boundary testable with a real HTTP backend.
+    """
+    model_dir = tmp_path / "untrusted-for-telemetry"
+    model_dir.mkdir()
+    version = "monteria-do-rf60-shadow-e2e-research-v1"
+    artifact = model_dir / f"{version}.joblib"
+    artifact.write_bytes(b"sentinel, not a real model; do not unpickle")
+    manifest = {
+        "deploymentStatus": "research_only_not_integrated",
+        "models": {
+            "DO": {
+                "parameterCode": "DO",
+                "modelVersion": version,
+                "status": "research_selected",
+                "deploymentEligible": False,
+                "featureSchemaVersion": FEATURE_SCHEMA_VERSION,
+                "featureCount": FEATURE_COUNT,
+                "historyPoints": 6,
+                "historyIntervalMinutes": 60,
+                "horizonMinutes": 60,
+                "sourceTimestampSemantics": "local_unspecified_no_verified_utc_offset",
+                "dataUnitVerifiedForBackend": False,
+                "artifactFile": artifact.name,
+                "artifactSha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            }
+        },
+    }
+    (model_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return model_dir
+
+
+def _shadow_from_api(env, pond, model_dir, *, parameter="DO"):
+    return run_telemetry(
+        base_url=env["base"], pond_id=pond, parameters=(parameter,),
+        token=env["token"], model_dir=model_dir,
+        interval_minutes=5, max_age_minutes=15,
+        expected_source_type="simulation", expected_source_id="SIM-E2E-A",
+    )
+
+
+def test_ai_shadow_full_simulator_history_is_incompatible_and_read_only(env, tmp_path, monkeypatch):
+    pond = "E2E-AI-SHADOW"
+    _create_shadow_pond(env, pond)
+    for n, at in enumerate(_recent_slots(37)):
+        assert _send(env, pond, at, sequence=n)["validationStatus"] == "valid"
+    assert len(_get_history(env, pond)) == 37
+    before = _shadow_side_effect_counts(env)
+    # No .joblib may be loaded by shadow telemetry, even if the checksum matches.
+    import joblib
+    monkeypatch.setattr(joblib, "load", lambda *_a, **_kw: pytest.fail("Telemetry unpickled a model"))
+    report = _shadow_from_api(env, pond, _mock_research_manifest(tmp_path))
+    assert report["mode"] == "telemetry"
+    assert report["writesPerformed"] is False
+    assert report["predictionStatus"] == "unavailable"
+    assert report["deploymentEligible"] is False
+    q = report["telemetryQuality"]["DO"]
+    assert q["matchedHistoryPoints"] == 6
+    assert q["sourceIdentityMatchesExpected"] is True
+    assert q["inputStatus"] == "degraded"
+    assert "SIMULATION_SOURCE" in q["reasonCodes"]
+    item = report["parameters"]["DO"]
+    assert item["modelCompatibility"] == "incompatible"
+    assert item["shadowPrediction"] is None
+    assert {"SAMPLING_INTERVAL_MISMATCH", "TIME_BASIS_INCOMPATIBLE",
+            "MODEL_UNIT_UNVERIFIED", "SOURCE_DOMAIN_UNVERIFIED"} <= set(item["reasonCodes"])
+    assert _shadow_side_effect_counts(env) == before
+    response = env["client"].get(
+        env["base"] + f"/api/v1/ponds/{pond}/predictions/latest",
+        headers={"Authorization": "Bearer " + env["token"]},
+    )
+    assert response.status_code == 200
+    assert all(row["predictionStatus"] == "unavailable" for row in response.json()["predictions"])
+
+
+def test_ai_shadow_mixed_source_identities_block_inference_without_writes(env, tmp_path):
+    pond = "E2E-AI-MIXED"
+    _create_shadow_pond(env, pond)
+    for n, at in enumerate(_recent_slots(7)):
+        source = "SIM-E2E-A" if n < 6 else "SIM-E2E-B"
+        assert _send(env, pond, at, sequence=n, source=source)["validationStatus"] == "valid"
+    before = _shadow_side_effect_counts(env)
+    report = _shadow_from_api(env, pond, _mock_research_manifest(tmp_path))
+    q = report["telemetryQuality"]["DO"]
+    assert q["inputStatus"] == "unavailable"
+    assert "MIXED_SOURCE_IDENTITIES" in q["reasonCodes"]
+    assert report["parameters"]["DO"]["shadowPrediction"] is None
+    assert "INPUT_QUALITY_NOT_READY" in report["parameters"]["DO"]["reasonCodes"]
+    assert report["writesPerformed"] is False
+    assert report["deploymentEligible"] is False
+    assert _shadow_side_effect_counts(env) == before
+
+
+def test_ai_shadow_stale_history_blocks_inference_without_writes(env, tmp_path):
+    pond = "E2E-AI-STALE"
+    _create_shadow_pond(env, pond)
+    for n, at in enumerate(_recent_slots(6)):
+        assert _send(env, pond, at - timedelta(hours=4), sequence=n)["validationStatus"] == "valid"
+    before = _shadow_side_effect_counts(env)
+    report = _shadow_from_api(env, pond, _mock_research_manifest(tmp_path))
+    assert report["telemetryQuality"]["DO"]["inputStatus"] == "unavailable"
+    assert "STALE_READING" in report["telemetryQuality"]["DO"]["reasonCodes"]
+    assert report["parameters"]["DO"]["modelCompatibility"] == "incompatible"
+    assert report["parameters"]["DO"]["shadowPrediction"] is None
+    assert report["writesPerformed"] is False
+    assert report["predictionStatus"] == "unavailable"
+    assert _shadow_side_effect_counts(env) == before

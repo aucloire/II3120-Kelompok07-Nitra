@@ -18,5 +18,7 @@ services:
         condition: service_healthy
     volumes:
       - .:/workspace:ro
-    command: python -m app.scripts.run_iot_e2e
+    command: >
+      sh -c "python -m pip install --disable-pip-version-check -r /workspace/ai/requirements.txt &&
+             python -m app.scripts.run_iot_e2e"
     # No ports: the temporary HTTP server binds only to 127.0.0.1 inside container.
