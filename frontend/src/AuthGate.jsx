@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import App from './App';
+import Icon from './components/Icons';
 import { api, readSessionToken } from './api';
 import waterDrop from './assets/nitra-water-drop.svg';
 import pondArt from './assets/auth-ponds.svg';
@@ -48,7 +49,7 @@ function AuthForm({ onLogin, notice }) {
       <form onSubmit={submit} className="auth-form">
         {register && <label>Invitation code<input required value={code} onChange={e=>setCode(e.target.value)} minLength={43} maxLength={43} autoComplete="off" placeholder="Paste your invitation code"/></label>}
         <label>Username<input required minLength={3} maxLength={80} autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} placeholder="Enter your username"/></label>
-        <label>Password<span className="auth-password"><input required type={visible?'text':'password'} minLength={register?12:1} maxLength={1024} autoComplete={register?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} placeholder={register?'At least 12 characters':'Enter your password'}/><button type="button" onClick={()=>setVisible(v=>!v)} aria-label={visible?'Hide password':'Show password'} title={visible?'Hide password':'Show password'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{visible ? <><path d="M10.73 5.08A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a18.2 18.2 0 0 1-3.07 3.97M6.61 6.61C3.11 8.46 1 12 1 12s4 7 11 7a10.7 10.7 0 0 0 5.39-1.39"/><path d="M9.88 9.88a3 3 0 0 0 4.24 4.24M3 3l18 18"/></> : <><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></>}</svg></button></span></label>
+        <label>Password<span className="auth-password"><input required type={visible?'text':'password'} minLength={register?12:1} maxLength={1024} autoComplete={register?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} placeholder={register?'At least 12 characters':'Enter your password'}/><button type="button" onClick={()=>setVisible(v=>!v)} aria-label={visible?'Hide password':'Show password'} title={visible?'Hide password':'Show password'}><Icon name={visible?'eye-off':'eye'} size={20}/></button></span></label>
         {register && <label>Confirm password<input required type={visible?'text':'password'} autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} minLength={12} maxLength={1024} placeholder="Repeat your password"/></label>}
         <button className="btn btn-primary auth-submit" disabled={busy}>{busy?'Please wait…':register?'Create account':'Sign in'}</button>
       </form><div className="auth-switch">{register?'Already have an account?':'Have an invitation code?'} <button disabled={busy} onClick={()=>switchMode(!register)}>{register?'Sign in':'Create an account'}</button></div><p className="auth-footnote">Authorized personnel only · Nitrá</p></div></section>
