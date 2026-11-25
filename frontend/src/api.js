@@ -1,9 +1,8 @@
 /** Nitrá REST API client. No sample readings are used by this module. */
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8002/api/v1').replace(/\/$/, '');
 
 /**
- * Authentication UI is pending Figma approval. A separately authenticated shell
- * may populate sessionStorage with a short-lived token for this prototype.
+ * The authentication gate stores a short-lived token for this browser tab.
  */
 export function readSessionToken() {
   try { return sessionStorage.getItem('nitra_access_token'); } catch { return null; }
@@ -32,6 +31,7 @@ export async function api(path, { method = 'GET', body, signal, headers = {} } =
       const payload = await response.json();
       detail = typeof payload.detail === 'string' ? payload.detail : '';
     } catch { /* A non-JSON response is still handled below. */ }
+    if (response.status === 401 && token && token === readSessionToken() && !['/auth/login', '/auth/register'].includes(path)) window.dispatchEvent(new Event('nitra:expired'));
     throw new ApiError(detail || (response.status === 401 ? 'Sign-in required to view live pond information.' : `Request failed (${response.status}).`), response.status);
   }
   return response.status === 204 ? null : response.json();

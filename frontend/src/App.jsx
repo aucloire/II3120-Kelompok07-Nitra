@@ -125,7 +125,7 @@ function ModalBody({ modal, close, pending, problem, onAuthorize, onSaveManual, 
   return null;
 }
 
-export default function App() {
+export default function App({ identity, onLogout, onInvitations } = {}) {
   const [ponds, setPonds] = useState(DEMO ? demoPonds : []);
   const [pondId, setPondId] = useState(DEMO ? 'P001' : null);
   const [data, setData] = useState(DEMO ? makeDemoData() : INITIAL);
@@ -133,7 +133,7 @@ export default function App() {
   const [parameter, setParameter] = useState('DO');
   const [loading, setLoading] = useState(!DEMO);
   const [error, setError] = useState(null);
-  const [role, setRole] = useState(DEMO ? 'manager' : null);
+  const [role, setRole] = useState(DEMO ? 'manager' : identity?.role || null);
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({ reason: '', actionType: 'recheck', notes: '' });
   const [pending, setPending] = useState(false);
@@ -285,7 +285,7 @@ export default function App() {
       <button type="button" className="btn nav-edit" onClick={()=>open('thresholds')} disabled={!pondId}><Icon name="sliders"/>Edit Thresholds &amp; Context</button>
       <div className="gateway"><span className={`gateway-dot ${hasFreshIotData && !DEMO ? 'fresh' : ''}`}/><div><strong>{gatewayLabel}</strong><small>Last synced: {lastSync ? `${formatWib(lastSync,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB` : 'Unavailable'}</small></div></div>
       <span className="profile-separator" aria-hidden="true"/>
-      <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':role?'Authorized':'Sign-in required'}</small></div></div>
+      <div className="profile"><span className="profile-avatar"><Icon name="user" size={17}/></span><div><strong>{role==='manager'?'Pond Manager':role==='operator'?'Field Operator':'Guest'}</strong><small><span className={`profile-dot ${role?'authorized':''}`}/>{DEMO?'Demo profile':identity?.username || 'Authorized'}</small></div>{!DEMO && <details className="account-menu"><summary aria-label="Account menu">▾</summary><div>{role==='manager' && <button onClick={onInvitations}>Manage invitations</button>}<button onClick={onLogout}>Sign out</button></div></details>}</div>
     </header>
 
     <main className="dashboard-content">
@@ -311,7 +311,7 @@ export default function App() {
           <section className="panel support-panel"><div className="support-kicker"><span className="support-icon"><Icon name="bolt" size={20}/></span><strong>AI Decision Support</strong><Badge tone="soft">{data.predictions.some(f=>f.predictionStatus==='valid' && (DEMO || (f.targetAt && new Date(f.targetAt).getTime()>Date.now()))) ? 'Rule-based + AI' : 'Rule-based · AI unavailable'}</Badge></div>
             <h2>{showRisk ? 'Re-check DO & prepare aeration' : 'Review water quality status'}</h2>
             <ul className="support-reasons">{showRisk ? <><li>{validPredictedRisk ? `Projected DO drops to ${safeNumber(predictionDo.predictedValue)} mg/L within ${predictionDo.horizonMinutes} minutes.` : 'An active water-quality alert requires review.'}</li><li>{postTreatmentRisk?.reason||'Verify the measured value and assess the need for aeration.'}</li></>:<><li>{data.recommendations[0]?.description || 'No decision-support recommendation currently available.'}</li><li>Operational actions require manager authorization.</li></>}</ul>
-            <div className="support-buttons"><ActionButton className="btn-primary" icon="bolt" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('authorize',{target:'on'})}>Log Decision &amp; Activate Aerator</ActionButton><ActionButton className="btn-secondary" disabled={!pondId} onClick={()=>open('field')}>Assign Field Check</ActionButton></div>
+            <div className="support-buttons"><ActionButton className="btn-primary" icon="bolt" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('authorize',{target:'on'})}>Log Decision &amp; Activate Aerator</ActionButton><ActionButton className="btn-secondary" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('field')}>Assign Field Check</ActionButton></div>
           </section>
           <section className="panel aerator-panel"><div className="aerator-heading"><span className="aerator-icon"><Icon name="power" size={18}/></span><div><h2>Aerator {AERATOR_ID}</h2><small>Last updated: {formatWib(data.aerator?.lastReportedAt, {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB</small></div><Badge tone={aeratorConnected?'success':'neutral'}>{aeratorConnectionLabel}</Badge></div>
             <div className="aerator-state"><div><strong>Current State</strong><Badge tone="neutral" dot={false}>{reportState.toUpperCase()}</Badge><small><Icon name="lock" size={12}/> {data.aerator?.physicalStateVerified ? 'Physically verified' : 'Controller-reported; physical state unverified'}</small></div><button className={`switch ${reportState==='on'?'is-on':''}`} role="switch" aria-checked={reportState==='on'} aria-label="Request aerator state change" disabled={!pondId || reportState==='unknown' || (!DEMO && role!=='manager')} onClick={()=>open('authorize',{target:reportState==='on'?'off':'on'})}><span/></button></div>
