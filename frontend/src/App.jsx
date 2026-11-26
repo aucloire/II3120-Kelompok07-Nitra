@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import IconButton from './components/IconButton';
-import { nitraApi, formatWib, safeNumber, readSessionToken, formatThreshold } from './api';
+import { nitraApi, formatWib, safeNumber, formatThreshold } from './api';
+import { isTransient, retryDelay, startPolling } from './polling';
 import { demoPonds, makeDemoData } from './demo';
 import Icon from './components/Icons';
 import TrendChart from './components/TrendChart';
@@ -154,7 +155,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const [chartWindow, setChartWindow] = useState(null);
   const [snapshotKey, setSnapshotKey] = useState(null);
   const [historyKey, setHistoryKey] = useState(null);
-  const [role, setRole] = useState(DEMO ? 'manager' : identity?.role || null);
+  const role = DEMO ? 'manager' : identity?.role || null;
   const [modal, setModal] = useState(null);
   const [detailRecord, setDetailRecord] = useState(null);
   const [form, setForm] = useState({ reason: '', actionType: 'recheck', notes: '' });
@@ -180,13 +181,9 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const [pondList, identity] = await Promise.all([
-          nitraApi.ponds(controller.signal),
-          readSessionToken() ? nitraApi.me(controller.signal).catch(() => null) : Promise.resolve(null),
-        ]);
+        const pondList = await nitraApi.ponds(controller.signal);
         if (controller.signal.aborted) return;
         setPonds(pondList.ponds || []);
-        setRole(identity?.role || null);
         setPondId(current => {
           const available = pondList.ponds || [];
           const preferred = readDashboardPreference(identity?.userId).pondId;
@@ -202,40 +199,53 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
 
   useEffect(() => {
     if (!pondId || DEMO) return;
-    const controller = new AbortController();
-    let timer;
+    const blocked = new Map();
+    // Per-resource retry deadlines keep the healthy alert/readings endpoints live.
+    const retries = new Map();
+    let previousErrors = new Map();
     setLoading(true);
-    const request = async () => {
+    return startPolling(async signal => {
       const loaders = {
-        readings: nitraApi.latestReadings(pondId, controller.signal),
-        predictions: nitraApi.predictions(pondId, controller.signal),
-        thresholds: nitraApi.thresholds(pondId, controller.signal),
-        alerts: nitraApi.alerts(pondId, controller.signal),
-        recommendations: nitraApi.recommendations(pondId, controller.signal),
-        actions: nitraApi.actions(pondId, controller.signal),
-        myActions: identity?.role === 'operator' ? nitraApi.myActions(pondId, controller.signal).then(result=>({myActions: result.actions || []})) : Promise.resolve({myActions: []}),
-        devices: nitraApi.devices(pondId, controller.signal),
-        context: nitraApi.context(pondId, controller.signal),
+        readings: () => nitraApi.latestReadings(pondId, signal),
+        predictions: () => nitraApi.predictions(pondId, signal),
+        thresholds: () => nitraApi.thresholds(pondId, signal),
+        alerts: () => nitraApi.alerts(pondId, signal),
+        recommendations: () => nitraApi.recommendations(pondId, signal),
+        actions: () => nitraApi.actions(pondId, signal),
+        myActions: () => identity?.role === 'operator' ? nitraApi.myActions(pondId, signal).then(result=>({myActions: result.actions || []})) : Promise.resolve({myActions: []}),
+        devices: () => nitraApi.devices(pondId, signal),
+        context: () => nitraApi.context(pondId, signal),
       };
-      const keys = Object.keys(loaders);
-      const results = await Promise.allSettled(Object.values(loaders));
-      if (controller.signal.aborted) return;
+      const keys = Object.keys(loaders).filter(key => !blocked.has(key) && (retries.get(key)?.at || 0) <= Date.now());
+      const results = await Promise.allSettled(keys.map(key => loaders[key]()));
+      if (signal.aborted) return;
       const next = {};
-      const failures = [];
+      const errors = new Map(previousErrors);
       results.forEach((result, index) => {
         const key = keys[index];
-        if (result.status === 'rejected') { failures.push(`${key}: ${result.reason?.message || 'unavailable'}`); next[key] = INITIAL[key]; }
-        else next[key] = key === 'context' || key === 'aerator' ? result.value : (result.value?.[key] || []);
+        if (result.status === 'rejected') {
+          const err = result.reason;
+          errors.set(key, err?.message || 'unavailable');
+          next[key] = INITIAL[key];
+          if (!isTransient(err)) blocked.set(key, true);
+          else {
+            const count = (retries.get(key)?.count || 0) + 1;
+            retries.set(key, { count, at: Date.now() + retryDelay(err, count, 30000) });
+          }
+        } else {
+          errors.delete(key);
+          retries.delete(key);
+          next[key] = key === 'context' ? result.value : (result.value?.[key] || []);
+        }
       });
+      previousErrors = errors;
       setData(previous => ({ ...previous, ...next }));
       setSnapshotKey(pondId);
-      setLastRefresh(failures.length ? null : new Date().toISOString());
-      setError(failures.length ? failures.join(' · ') : null);
+      setLastRefresh(errors.size ? null : new Date().toISOString());
+      setError(errors.size ? [...errors].map(([key, message]) => `${key}: ${message}`).join(' · ') : null);
       setLoading(false);
-      timer = setTimeout(request, 30000);
-    };
-    request();
-    return () => { controller.abort(); clearTimeout(timer); };
+      if (blocked.size === Object.keys(loaders).length) return null;
+    }, { interval: 30000 });
   }, [pondId, refresh, identity?.role]);
 
   useEffect(() => {
@@ -244,50 +254,43 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       setData(previous => ({ ...previous, history: makeDemoData(pondId, parameter, range).history }));
       setLoading(false); setHistoryLoading(false); return;
     }
-    const controller = new AbortController();
-    let timer;
     const key = `${pondId}/${parameter}/${range}`;
     setHistoryLoading(true);
     setHistoryError(null);
-    const request = async () => {
+    return startPolling(async signal => {
       const to = new Date().toISOString();
       const from = dateFromRange(range);
       try {
-        const result = await nitraApi.readings(pondId, parameter, from, controller.signal, to);
-        if (controller.signal.aborted) return;
+        const result = await nitraApi.readings(pondId, parameter, from, signal, to);
+        if (signal.aborted) return;
         setData(previous => ({ ...previous, history: result.readings || [] }));
         setChartWindow({from,to});
         setHistoryKey(key);
         setHistoryError(null);
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return;
         setData(previous => ({ ...previous, history: [] }));
         setHistoryKey(key);
         setHistoryError(err.message);
+        throw err;
       } finally {
-        if (!controller.signal.aborted) { setHistoryLoading(false); timer = setTimeout(request, 30000); }
+        if (!signal.aborted) setHistoryLoading(false);
       }
-    };
-    request();
-    return () => { controller.abort(); clearTimeout(timer); };
+    }, { interval: 60000 });
   }, [pondId, parameter, range, refresh]);
 
   useEffect(() => {
     if (DEMO || !pondId) return;
-    const controller = new AbortController();
-    let timer;
-    const poll = async () => {
+    return startPolling(async signal => {
       try {
-        const value = await nitraApi.aerator(pondId, AERATOR_ID, controller.signal);
-        if (!controller.signal.aborted) setAeratorSnapshot({pondId, value, error: ''});
+        const value = await nitraApi.aerator(pondId, AERATOR_ID, signal);
+        if (!signal.aborted) setAeratorSnapshot({pondId, value, error: ''});
+        return inFlight(value.latestCommand) ? 5000 : 30000;
       } catch (err) {
-        if (!controller.signal.aborted) setAeratorSnapshot(previous => ({pondId, value: previous?.pondId === pondId ? previous.value : null, error: err.message}));
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 5000);
+        if (!signal.aborted) setAeratorSnapshot(previous => ({pondId, value: previous?.pondId === pondId ? previous.value : null, error: err.message}));
+        throw err;
       }
-    };
-    poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+    }, { interval: 5000 });
   }, [pondId, aeratorRefresh]);
 
   const open = useCallback((type, extra = {}) => {
@@ -445,6 +448,6 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       </div>
       <TreatmentLog key={role} actions={data.actions} myActions={data.myActions || []} role={role} alerts={data.alerts} commands={data.aerator?.recentCommands || []} loading={loading} canRecord={Boolean(pondId && ['manager','operator'].includes(role))} onRecord={()=>open('manual')} onDetails={reviewTreatment}/>
     </main>
-    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : treatmentModal ? <TreatmentDialog key={`${modal.pondId}/${modal.type}/${modal.actionId || ''}`} modal={modal} action={modal.type==='treatment' ? currentDetail || fetchedDetail?.action : data.actions.find(item=>item.actionId===modal.actionId)} detailError={fetchedDetail?.error} detailLoading={!DEMO && modal.type==='treatment' && !currentDetail && !fetchedDetail} identity={identity} role={role} data={data} demo={DEMO} onClose={close} onCreated={onTreatmentCreated} onChanged={onTreatmentChanged} onDetails={reviewTreatment} onCommand={reviewCommand}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
+    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : treatmentModal ? <TreatmentDialog key={`${modal.pondId}/${modal.type}/${modal.actionId || ''}`} modal={modal} action={modal.type==='treatment' ? currentDetail || fetchedDetail?.action : data.actions.find(item=>item.actionId===modal.actionId)} detailError={fetchedDetail?.error} detailLoading={!DEMO && modal.type==='treatment' && !currentDetail && !fetchedDetail} identity={identity} role={role} data={data} demo={DEMO} onClose={close} onCreated={onTreatmentCreated} onChanged={onTreatmentChanged} onDetails={reviewTreatment} onCommand={reviewCommand} onReadingSaved={reload}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
   </div>;
 }

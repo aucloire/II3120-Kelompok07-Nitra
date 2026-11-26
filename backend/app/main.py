@@ -37,7 +37,7 @@ app.add_middleware(
         "Content-Type", "Authorization", "X-Device-Key", "X-Operator-Key",
         "X-Manager-Key", "Idempotency-Key",
     ],
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 app.include_router(api_router)
 

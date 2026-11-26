@@ -6,7 +6,7 @@ import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import { PARAMETERS, valueLabel } from './TreatmentLog';
 import { ActionButton } from './Modal';
 
-export default function RecheckPicker({ pondId, action, performedAt, identity, demo, demoReadings, disabled, selection, onSelection, onRecorded, onDraftChange }) {
+export default function RecheckPicker({ pondId, action, performedAt, identity, demo, demoReadings, disabled, selection, onSelection, onRecorded, onDraftChange, onReadingSaved }) {
   const [code, setCode] = useState(action.alertParameterCode || action.evaluationParameterCode || 'DO');
   const [rows, setRows] = useState([]);
   const [recorded, setRecorded] = useState(null);
@@ -61,6 +61,7 @@ export default function RecheckPicker({ pondId, action, performedAt, identity, d
     lock.current = true; setSaving(true); onRecorded(true);
     try {
       const result = demo ? { readingId: `DEMO-${crypto.randomUUID()}`, validationStatus: 'valid' } : await nitraApi.recordReading(pondId, { sourceType: 'manual', sourceIdentifier: `user:${identity.userId}`, recordedAt: timestamp, measurements: [{parameterCode: code, value: Number(value), unit: parameter.unit}] });
+      if (!demo) onReadingSaved?.();
       if (result.validationStatus !== 'valid') {setInfo('Reading saved, but it did not pass validation and cannot be linked.');return;}
       setRecorded({ readingId: result.readingId, parameterCode: code, value: Number(value), unit: parameter.unit, recordedAt: timestamp, sourceType: demo ? 'simulation' : 'manual', validationStatus: 'valid' });
       onSelection(result.readingId); setManual(false); setInfo('Reading recorded and selected. Save the treatment to link it.'); setRefresh(n => n + 1);

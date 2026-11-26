@@ -6,6 +6,7 @@ import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import RecheckPicker from './RecheckPicker';
 import { ACTION_TYPES, PARAMETERS, actionLabel, evaluationLabel, eventActor, personLabel, statusLabel, triggerLabel } from './TreatmentLog';
 import { formatWib, nitraApi } from '../api';
+import { startPolling } from '../polling';
 
 function CreateTreatment({ type, pondId, role, identity, alerts, demo, onClose, onCreated }) {
   const field = type === 'field';
@@ -56,22 +57,22 @@ function CreateTreatment({ type, pondId, role, identity, alerts, demo, onClose, 
   </Modal>;
 }
 
-function TreatmentDetail({ action, pondId, identity, role, command: latestCommand, demo, demoReadings, onClose, onChanged, onCommand }) {
+function TreatmentDetail({ action, pondId, identity, role, command: latestCommand, demo, demoReadings, onClose, onChanged, onCommand, onReadingSaved }) {
   const [olderCommand, setOlderCommand] = useState(null);
   const command = latestCommand || olderCommand;
   useEffect(() => {
     if (demo || latestCommand || !action.aeratorCommandId || !action.aeratorId) return;
-    const controller = new AbortController();
-    let timer;
-    const load = async () => {
+    setOlderCommand(null);
+    return startPolling(async signal => {
       try {
-        const result = await nitraApi.command(pondId, action.aeratorId, action.aeratorCommandId, controller.signal);
-        if (!controller.signal.aborted) setOlderCommand(result);
-      } catch { if (!controller.signal.aborted) setOlderCommand(null); }
-      finally { if (!controller.signal.aborted) timer = setTimeout(load, 5000); }
-    };
-    load();
-    return () => { controller.abort(); clearTimeout(timer); };
+        const result = await nitraApi.command(pondId, action.aeratorId, action.aeratorCommandId, signal);
+        if (!signal.aborted) setOlderCommand(result);
+        return ['queued', 'dispatched'].includes(result.commandStatus) ? 5000 : null;
+      } catch (err) {
+        if (!signal.aborted) setOlderCommand(null);
+        throw err;
+      }
+    }, { interval: 5000 });
   }, [demo, latestCommand, pondId, action.aeratorId, action.aeratorCommandId]);
   const [performedAt, setPerformedAt] = useState(()=>wibInput(action.performedAt || Date.now()));
   const initialTime = useRef(performedAt);
@@ -132,7 +133,7 @@ function TreatmentDetail({ action, pondId, identity, role, command: latestComman
     {!editable && <p className="modal-note">This action is assigned to another operator. You can review its history but cannot update it.</p>}
     {editable && !completed && !cancelled && <><label className="field"><span>Observation</span><textarea rows="2" maxLength={2000} value={notes} disabled={blocked} onChange={e=>setNotes(e.target.value)} placeholder="Record field observations"/></label><FeedingPicker label="Treatment time" value={performedAt} onChange={changeTime} disabled={blocked}/>{!canComplete && <p className="modal-note">The aerator command must be reported executed before this treatment can be completed. This does not by itself verify physical operation.</p>}</>}
     {(completed || cancelled || !editable) && action.notes && <div className="treatment-observation"><h3>Observation</h3><p>{action.notes}</p></div>}
-    {showRecheck && <RecheckPicker pondId={pondId} action={action} performedAt={performedAt} identity={identity} demo={demo} demoReadings={demoReadings} disabled={busy} selection={selection} onSelection={setSelection} onRecorded={setRecording} onDraftChange={setReadingDraft}/>}
+    {showRecheck && <RecheckPicker pondId={pondId} action={action} performedAt={performedAt} identity={identity} demo={demo} demoReadings={demoReadings} disabled={busy} selection={selection} onSelection={setSelection} onRecorded={setRecording} onDraftChange={setReadingDraft} onReadingSaved={onReadingSaved}/>}
     {editable && !completed && !cancelled && !selection && canComplete && <p className="modal-note">You may complete the action without a recheck and link a validated reading later. Evaluation will remain unavailable until sufficient evidence exists.</p>}
     {cancelConfirm && <p className="aerator-warning" role="alert">Cancel this treatment record? Unsaved input will be discarded. This does not send a command to the aerator.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -140,9 +141,9 @@ function TreatmentDetail({ action, pondId, identity, role, command: latestComman
   </Modal>;
 }
 
-export default function TreatmentDialog({ modal, action, detailError, detailLoading, identity, role, data, demo, onClose, onCreated, onChanged, onDetails, onCommand }) {
+export default function TreatmentDialog({ modal, action, detailError, detailLoading, identity, role, data, demo, onClose, onCreated, onChanged, onDetails, onCommand, onReadingSaved }) {
   if (modal.type==='field' || modal.type==='manual') return <CreateTreatment type={modal.type} pondId={modal.pondId} role={role} identity={identity} alerts={data.alerts} demo={demo} onClose={onClose} onCreated={onCreated}/>;
   if (modal.type==='treatment-saved') return <Modal title="Treatment log preview" detail={modal.assigned?'The field check has been assigned.':'The manual action was added to the treatment log.'} onClose={onClose} footer={<><ActionButton className="btn-secondary" onClick={()=>onDetails(modal.actionId)}>View treatment</ActionButton><ActionButton className="btn-primary" onClick={onClose}>Done</ActionButton></>}><p>Post-treatment impact remains pending until the action is completed and sufficient reading evidence is available.</p></Modal>;
   if (!action) return <Modal title="Treatment details" detail={detailLoading ? 'Loading treatment details…' : detailError || 'This record is currently unavailable. Refresh the pond history and try again.'} onClose={onClose} footer={<ActionButton className="btn-primary" onClick={onClose}>Done</ActionButton>}/>;
-  return <TreatmentDetail action={action} pondId={modal.pondId} role={role} identity={identity} command={data.aerator?.recentCommands?.find(item=>item.commandId===action.aeratorCommandId)} demo={demo} demoReadings={data.history} onClose={onClose} onChanged={onChanged} onCommand={onCommand}/>;
+  return <TreatmentDetail action={action} pondId={modal.pondId} role={role} identity={identity} command={data.aerator?.recentCommands?.find(item=>item.commandId===action.aeratorCommandId)} demo={demo} demoReadings={data.history} onClose={onClose} onChanged={onChanged} onCommand={onCommand} onReadingSaved={onReadingSaved}/>;
 }

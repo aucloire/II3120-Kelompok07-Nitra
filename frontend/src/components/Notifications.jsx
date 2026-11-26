@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import IconButton from './IconButton';
 import { api, formatWib } from '../api';
+import { startPolling } from '../polling';
 import Icon from './Icons';
 import Modal, { ActionButton } from './Modal';
 
@@ -48,46 +49,42 @@ export default function Notifications({ role, ponds, onOpenPond, onOpenTreatment
   const activityMode = open && (filter === 'treatment' || (filter === 'command' && role === 'manager'));
 
   useEffect(() => {
-    const controller = new AbortController();
-    let timer;
-    const poll = async () => {
+    return startPolling(async signal => {
+      if (pending.current) return;
       const version = generation.current;
       try {
-        const next = await api('/notifications', { signal: controller.signal });
-        if (!controller.signal.aborted && version === generation.current && !pending.current) {
+        const next = await api('/notifications', { signal });
+        if (!signal.aborted && version === generation.current && !pending.current) {
           setFeed(next); setReady(true); setError('');
         }
       } catch (err) {
-        if (!controller.signal.aborted && version === generation.current) setError(err.message);
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 15000);
+        if (!signal.aborted && version === generation.current) setError(err.message);
+        throw err;
       }
-    };
-    poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+    }, { interval: 30000 });
   }, [refresh]);
 
   useEffect(() => {
     if (!activityMode) return;
     setActivityKind(filter);
     setActivity(EMPTY); setActivityReady(false); setActivityError('');
-    const controller = new AbortController();
-    let timer;
-    const poll = async () => {
+  }, [activityMode, filter]);
+
+  useEffect(() => {
+    if (!activityMode) return;
+    return startPolling(async signal => {
+      if (pending.current) return;
       const version = generation.current;
       try {
-        const next = await api(`/notifications?kind=${filter}` , { signal: controller.signal });
-        if (!controller.signal.aborted && version === generation.current && !pending.current) {
+        const next = await api(`/notifications?kind=${filter}`, { signal });
+        if (!signal.aborted && version === generation.current && !pending.current) {
           setActivity(next); setActivityReady(true); setActivityError('');
         }
       } catch (err) {
-        if (!controller.signal.aborted && version === generation.current) setActivityError(err.message);
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 15000);
+        if (!signal.aborted && version === generation.current) setActivityError(err.message);
+        throw err;
       }
-    };
-    poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+    }, { interval: 30000 });
   }, [activityMode, filter, refresh]);
 
   const markRead = async ids => {
