@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import IconButton from './components/IconButton';
 import { nitraApi, formatWib, safeNumber, formatThreshold } from './api';
 import { isTransient, retryDelay, startPolling } from './polling';
+import { advanceRefresh, INITIAL_REFRESH, CONTEXT_INTERVAL_MS } from './dashboardRefresh';
 import { demoPonds, makeDemoData } from './demo';
 import Icon from './components/Icons';
 import TrendChart from './components/TrendChart';
@@ -162,7 +163,8 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
   const [aeratorSnapshot, setAeratorSnapshot] = useState(null);
-  const [aeratorRefresh, setAeratorRefresh] = useState(0);
+  const [contextSnapshot, setContextSnapshot] = useState(null);
+  const [pondError, setPondError] = useState(null);
   const [submission, setSubmission] = useState(null);
   const submitLock = useRef(false);
   const requestRef = useRef(null);
@@ -172,8 +174,12 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const command = aeratorStatus?.latestCommand || null;
   const hybridDemo = !DEMO && pondId === 'P-HYBRID';
   const canControl = Boolean(!hybridDemo && pondId && (DEMO || ['manager','operator'].includes(role)) && aeratorStatus?.isActive !== false && aeratorStatus && !statusProblem && !inFlight(command));
-  const [refresh, setRefresh] = useState(0);
-  const data = { ...(DEMO ? snapshot : { ...(snapshotKey === pondId ? snapshot : INITIAL), history: historyKey === `${pondId}/${parameter}/${range}` ? snapshot.history : [] }), aerator: aeratorStatus || null };
+  const [refreshVersions, setRefreshVersions] = useState(INITIAL_REFRESH);
+  const { monitoring: refresh, ponds: pondRefresh, history: historyRefresh, context: contextRefresh, aerator: aeratorRefresh } = refreshVersions;
+  const invalidate = useCallback(scope => setRefreshVersions(previous => advanceRefresh(previous, scope)), []);
+  const contextForPond = contextSnapshot?.pondId === pondId ? contextSnapshot : null;
+  const dashboardError = [pondError, error, contextForPond?.error && `context: ${contextForPond.error}`].filter(Boolean).join(' · ');
+  const data = { ...(DEMO ? snapshot : { ...(snapshotKey === pondId ? snapshot : INITIAL), history: historyKey === `${pondId}/${parameter}/${range}` ? snapshot.history : [], context: contextForPond?.value ?? null }), aerator: aeratorStatus || null };
   const pond = ponds.find(p => p.pondId === pondId);
 
   useEffect(() => {
@@ -190,12 +196,26 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
           return [current, preferred].find(id => available.some(p => p.pondId === id)) || available[0]?.pondId || null;
         });
         if (!pondList.ponds?.length) setLoading(false);
-        setError(null);
-      } catch (err) { if (!controller.signal.aborted) {setError(err.message);setLoading(false);} }
+        setPondError(null);
+      } catch (err) { if (!controller.signal.aborted) {setPondError(err.message);setLoading(false);} }
     };
     load();
     return () => controller.abort();
-  }, [refresh]);
+  }, [pondRefresh]);
+
+  useEffect(() => {
+    if (!pondId || DEMO) return;
+    setContextSnapshot(previous => previous?.pondId === pondId ? previous : null);
+    return startPolling(async signal => {
+      try {
+        const value = await nitraApi.context(pondId, signal);
+        if (!signal.aborted) setContextSnapshot({ pondId, value, error: null });
+      } catch (err) {
+        if (!signal.aborted) setContextSnapshot({ pondId, value: null, error: err.message || 'unavailable' });
+        throw err;
+      }
+    }, { interval: CONTEXT_INTERVAL_MS });
+  }, [pondId, contextRefresh]);
 
   useEffect(() => {
     if (!pondId || DEMO) return;
@@ -214,7 +234,6 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         actions: () => nitraApi.actions(pondId, signal),
         myActions: () => identity?.role === 'operator' ? nitraApi.myActions(pondId, signal).then(result=>({myActions: result.actions || []})) : Promise.resolve({myActions: []}),
         devices: () => nitraApi.devices(pondId, signal),
-        context: () => nitraApi.context(pondId, signal),
       };
       const keys = Object.keys(loaders).filter(key => !blocked.has(key) && (retries.get(key)?.at || 0) <= Date.now());
       const results = await Promise.allSettled(keys.map(key => loaders[key]()));
@@ -235,7 +254,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         } else {
           errors.delete(key);
           retries.delete(key);
-          next[key] = key === 'context' ? result.value : (result.value?.[key] || []);
+          next[key] = result.value?.[key] || [];
         }
       });
       previousErrors = errors;
@@ -277,7 +296,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         if (!signal.aborted) setHistoryLoading(false);
       }
     }, { interval: 60000 });
-  }, [pondId, parameter, range, refresh]);
+  }, [pondId, parameter, range, historyRefresh]);
 
   useEffect(() => {
     if (DEMO || !pondId) return;
@@ -300,14 +319,26 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
     setModal({type, pondId, ...extra});
   }, [pondId]);
   const close = useCallback(() => { if (!pending) {setModal(null);setDetailRecord(null);setProblem('');} }, [pending]);
-  const reload = useCallback(() => { setRefresh(v => v + 1); setAeratorRefresh(v => v + 1); }, []);
+  const reload = useCallback(() => invalidate('all'), [invalidate]);
+  const retryHistory = useCallback(() => invalidate('history'), [invalidate]);
+  const onReadingSaved = useCallback(() => invalidate('reading'), [invalidate]);
   const onSettingsSaved = ({ thresholds, context }) => {
     setData(previous => ({
       ...previous,
       ...(thresholds ? { thresholds: [...previous.thresholds.filter(item => !thresholds.some(change => change.parameterCode === item.parameterCode)), ...thresholds] } : {}),
-      ...(context ? { context } : {}),
+      ...(DEMO && context ? { context } : {}),
     }));
-    if (!DEMO) reload();
+    if (!DEMO) {
+      if (thresholds) {
+        // A previous forecast's risk may no longer match the saved limits.
+        setData(previous => ({ ...previous, predictions: [], recommendations: [] }));
+        invalidate('thresholds');
+      }
+      if (context) {
+        setContextSnapshot({ pondId, value: context, error: null });
+        invalidate('context');
+      }
+    }
   };
 
   const onAuthorize = async () => {
@@ -332,22 +363,22 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         setSubmission({pondId, value:accepted});
         setAeratorSnapshot(previous => ({pondId, value:{...previous?.value, latestCommand:accepted, recentCommands:[accepted,...(previous?.value?.recentCommands || []).filter(item => item.commandId !== accepted.commandId)]}, error:''}));
         setModal({type:'command', pondId, commandId:result.commandId});
-        reload();
+        invalidate('activity');
       }
     } catch (e) {
       setProblem(e.status ? e.message : 'Command outcome unavailable. Check command history before retrying.');
-      setAeratorRefresh(v => v+1);
+      invalidate('aerator');
     } finally { submitLock.current = false; setPending(false); }
   };
   const onTreatmentCreated = action => {
     setData(previous=>({...previous,actions:[action,...previous.actions.filter(item=>item.actionId!==action.actionId)]}));
     setModal({type:'treatment-saved',pondId,actionId:action.actionId,assigned:action.decisionType==='field_check'});
-    if (!DEMO) reload();
+    if (!DEMO) invalidate('activity');
   };
   const onTreatmentChanged = (actionId, result, body) => {
     setData(previous=>({...previous,actions:previous.actions.map(item=>item.actionId===actionId ? {...item,...body,...result,...(DEMO?{events:[...(item.events || []),{eventType:'updated',status:result.status,actorRole:role,actorUsername:'Demo manager',notes:body.notes,createdAt:result.updatedAt}]}:{})} : item)}));
     setData(previous=>({...previous,myActions:(previous.myActions || []).map(item=>item.actionId===actionId ? {...item,...body,...result} : item)}));
-    if (!DEMO) reload();
+    if (!DEMO) invalidate('activity');
   };
   const reviewTreatment = actionId => open('treatment',{actionId});
   const openAssignment = (id, actionId) => {
@@ -418,12 +449,12 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         <img className="masthead-art" src={pondContour} width="782" height="118" alt="" />
         <div className="masthead-gradient" />
         <div className="masthead-title"><h1>Pond overview</h1><p>{titlePond} <span>/</span> {pondId||'—'}</p></div>
-        <div className="snapshot-date"><small>{DEMO?'Pond snapshot':snapshotKey===pondId && lastRefresh ? `Refreshed ${formatWib(lastRefresh,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})} WIB` : 'Snapshot not fully refreshed'}</small><span>{periodLabel} <i>·</i> WIB</span></div>
+        <div className="snapshot-date"><small>{DEMO?'Pond snapshot':snapshotKey===pondId && lastRefresh ? `Monitoring refreshed ${formatWib(lastRefresh,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})} WIB` : 'Monitoring not fully refreshed'}</small><span>{periodLabel} <i>·</i> WIB</span></div>
       </section>
       {DEMO && <div className="demo-ribbon" role="status"><Icon name="info" size={14}/> Design preview — all readings, forecasts and commands are sample/simulated data, not live sensor or device states.</div>}
       {hybridDemo && <div className="demo-ribbon" role="status"><Icon name="info" size={14}/> Hybrid demonstration: pH and temperature are physical sensor channels; DO is synthetic, salinity is not implemented. DO alerts are test events only. No aerator is controlled.</div>}
       {!DEMO && pondId === 'P001' && (predictionDo?.modelVersion?.startsWith('demo-do-') || data.readings.some(row => row.sourceType === 'simulation')) && <div className="demo-ribbon" role="status"><Icon name="info" size={14}/> Software demonstration: simulated measurements and demonstration AI forecasts are not physical sensor observations or operating advice. Aerator requests and any software controller acknowledgments are for demonstration only. No physical aerator state is verified.</div>}
-      {error && !DEMO && <div className="api-error" role="alert"><Icon name="info" size={17}/> {error} <IconButton label="Retry loading dashboard" onClick={reload}/></div>}
+      {dashboardError && !DEMO && <div className="api-error" role="alert"><Icon name="info" size={17}/> {dashboardError} <IconButton label="Retry loading dashboard" onClick={reload}/></div>}
       {showRisk && <section className="risk-alert" role="alert">
         <span className="alert-icon"><Icon name="alert" size={24}/></span>
         <div className="risk-copy"><strong>{hybridDemo ? 'Synthetic DO demonstration warning' : validPredictedRisk ? 'Dissolved oxygen is forecast to fall below target' : 'Dissolved oxygen requires attention'}</strong><p>{alertDescription}</p></div>
@@ -433,7 +464,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
 
       <section className="metrics-grid" aria-label="Water quality metrics">{CODES.map(code=><MetricCard key={code} code={code} data={data} hybridDemo={hybridDemo}/>)}</section>
       <div className="analysis-grid">
-        <TrendChart demo={DEMO} parameter={parameter} onParameter={setParameter} range={range} onRange={setRange} history={data.history} prediction={hybridDemo ? undefined : forecastFor(data,parameter)} threshold={thresholdFor(data,parameter)} loading={historyLoading || (!DEMO && historyKey !== `${pondId}/${parameter}/${range}`)} error={historyError} window={chartWindow} onRetry={reload}/>
+        <TrendChart demo={DEMO} parameter={parameter} onParameter={setParameter} range={range} onRange={setRange} history={data.history} prediction={hybridDemo ? undefined : forecastFor(data,parameter)} threshold={thresholdFor(data,parameter)} loading={historyLoading || (!DEMO && historyKey !== `${pondId}/${parameter}/${range}`)} error={historyError} window={chartWindow} onRetry={retryHistory}/>
         <div className="right-column">
           <section className="panel support-panel"><div className="support-kicker"><span className="support-icon"><Icon name="bolt" size={18}/></span><strong>AI Decision Support</strong><Badge tone="soft">{!hybridDemo && data.predictions.some(f=>f.predictionStatus==='valid' && (DEMO || (f.targetAt && new Date(f.targetAt).getTime()>Date.now()))) ? 'Rule-based + AI' : 'Rule-based · AI unavailable'}</Badge></div>
             <h2>{hybridDemo ? 'Demonstration only' : showRisk ? 'Re-check DO & prepare aeration' : 'Review water quality status'}</h2>
@@ -448,6 +479,6 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       </div>
       <TreatmentLog key={role} actions={data.actions} myActions={data.myActions || []} role={role} alerts={data.alerts} commands={data.aerator?.recentCommands || []} loading={loading} canRecord={Boolean(pondId && ['manager','operator'].includes(role))} onRecord={()=>open('manual')} onDetails={reviewTreatment}/>
     </main>
-    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : treatmentModal ? <TreatmentDialog key={`${modal.pondId}/${modal.type}/${modal.actionId || ''}`} modal={modal} action={modal.type==='treatment' ? currentDetail || fetchedDetail?.action : data.actions.find(item=>item.actionId===modal.actionId)} detailError={fetchedDetail?.error} detailLoading={!DEMO && modal.type==='treatment' && !currentDetail && !fetchedDetail} identity={identity} role={role} data={data} demo={DEMO} onClose={close} onCreated={onTreatmentCreated} onChanged={onTreatmentChanged} onDetails={reviewTreatment} onCommand={reviewCommand} onReadingSaved={reload}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
+    {modal?.type === 'thresholds' ? <PondSettings key={modal.pondId} pondId={modal.pondId} role={role} demo={DEMO} data={data} onClose={close} onSaved={onSettingsSaved}/> : treatmentModal ? <TreatmentDialog key={`${modal.pondId}/${modal.type}/${modal.actionId || ''}`} modal={modal} action={modal.type==='treatment' ? currentDetail || fetchedDetail?.action : data.actions.find(item=>item.actionId===modal.actionId)} detailError={fetchedDetail?.error} detailLoading={!DEMO && modal.type==='treatment' && !currentDetail && !fetchedDetail} identity={identity} role={role} data={data} demo={DEMO} onClose={close} onCreated={onTreatmentCreated} onChanged={onTreatmentChanged} onDetails={reviewTreatment} onCommand={reviewCommand} onReadingSaved={onReadingSaved}/> : <ModalBody modal={modal} close={close} pending={pending} problem={problem} onAuthorize={onAuthorize} onDemoStatus={onDemoStatus} ponds={ponds} selectPond={setPondId} data={data} form={form} setForm={setForm} command={selectedCommand} role={role} canControl={canControl} retryCommand={target=>open('authorize',{target})} openHistory={()=>open('command-history')} reviewCommand={reviewCommand} statusProblem={statusProblem}/>}
   </div>;
 }
