@@ -3,7 +3,8 @@ from decimal import Decimal
 
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
-from test_predictions import context as context, publish, source
+from test_predictions import context as context
+from test_predictions import publish, source
 
 from app.models import Prediction, Threshold
 from app.schemas.monitoring import ParameterCode
