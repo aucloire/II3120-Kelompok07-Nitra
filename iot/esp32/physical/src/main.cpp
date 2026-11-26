@@ -61,10 +61,10 @@ bool i2cPresent() {
     return Wire.endTransmission() == 0;
 }
 
-nitra::Value readVoltage(uint8_t channel) {
-    if (!adcReady || !i2cPresent() || channel > 1) return nitra::missing();
+nitra::Value readPhVoltage() {
+    if (!adcReady || !i2cPresent()) return nitra::missing();
     double samples[7];
-    const uint16_t mux = channel == 0 ? ADS1X15_REG_CONFIG_MUX_SINGLE_0 : ADS1X15_REG_CONFIG_MUX_SINGLE_1;
+    const uint16_t mux = ADS1X15_REG_CONFIG_MUX_SINGLE_1;
     for (double& sample : samples) {
         adc.startADCReading(mux, false);
         uint32_t started = millis();
@@ -118,7 +118,8 @@ void send(const std::string& body) {
 }
 
 bool publishConfigValid() {
-    return nitra::validIdentity(local::pondId) && nitra::validIdentity(local::deviceId) &&
+    return std::strcmp(local::pondId, "P-HYBRID") == 0 &&
+           std::strcmp(local::deviceId, "SEN-HYBRID-001") == 0 &&
            std::strlen(local::deviceKey) >= 16 && std::strlen(local::wifiSsid) > 0 &&
            String(local::backendUrl).startsWith("http://") && !String(local::backendUrl).endsWith("/");
 }
@@ -162,18 +163,13 @@ void loop() {
     double raw = waterTemperature.getTempCByIndex(0);
     auto temp = nitra::temperature(raw, calibration::temperatureVerified && waterTemperature.getDeviceCount() == 1,
                                    calibration::temperatureOffsetC);
-    auto doMv = readVoltage(config::doChannel);
-    auto phMv = readVoltage(config::phChannel);
-    auto oxygen = doMv.available ? nitra::convert(doMv.value, temp, calibration::oxygen,
-                             nitra::Parameter::DO, config::calibrationTempToleranceC) : nitra::missing();
+    auto phMv = readPhVoltage();
     auto ph = phMv.available ? nitra::convert(phMv.value, temp, calibration::ph,
-                             nitra::Parameter::PH, config::calibrationTempToleranceC) : nitra::missing();
+                             config::calibrationTempToleranceC) : nitra::missing();
     std::string recordedAt = timestamp();
     printValue("rawTempC=", {nitra::inRange(raw, -5, 60), raw});
-    printValue("DO_mV=", doMv);
     printValue("pH_mV=", phMv);
     printValue("temperature_C=", temp);
-    printValue("DO_mg/L=", oxygen);
     printValue("pH=", ph);
     Serial.printf("clock=%s wifi=%s\n", clockReady() ? "synced" : "unavailable",
                   WiFi.status() == WL_CONNECTED ? "connected" : "unavailable");
@@ -181,6 +177,6 @@ void loop() {
     if (firstPublish || now - lastPublish >= config::sampleIntervalMs) {
         firstPublish = false;
         lastPublish = now;
-        send(nitra::payload(local::deviceId, recordedAt, oxygen, ph, temp));
+        send(nitra::payload(local::deviceId, recordedAt, ph, temp));
     }
 }

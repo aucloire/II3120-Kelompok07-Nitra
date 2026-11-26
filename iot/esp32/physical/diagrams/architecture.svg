@@ -1,51 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 810" role="img" aria-label="Nitrá | Physical IoT architecture">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 900" role="img" aria-label="Nitrá | Hybrid demonstration architecture">
 <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#397b80"/></marker></defs>
-<rect width="960" height="810" rx="18" fill="#f6faf9"/>
-<text x="30" y="38" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#173e46" text-anchor="start">Nitrá | Physical IoT architecture</text>
-<text x="30" y="64" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#4c6870" text-anchor="start">Three measured parameters · existing backend contract</text>
-<rect x="20" y="85" width="920" height="285" rx="13" fill="#eef6f3" stroke="#a9c9c6" stroke-width="1.5"/>
-<text x="40" y="111" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#173e46" text-anchor="start">PHYSICAL NODE · freshwater bench</text>
-<rect x="45" y="133" width="215" height="85" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="152.5" y="160" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">DO probe</text>
-<text x="152.5" y="181" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">SEN0237-A + conditioning</text>
-<rect x="372" y="133" width="215" height="85" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="479.5" y="160" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">pH probe</text>
-<text x="479.5" y="181" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">SEN0161-V2 + conditioning</text>
-<rect x="700" y="133" width="215" height="85" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="807.5" y="160" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">DS18B20</text>
-<text x="807.5" y="181" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">1-Wire temperature</text>
-<rect x="175" y="245" width="275" height="85" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="312.5" y="272" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">ADS1115</text>
-<text x="312.5" y="293" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">A0: DO · A1: pH</text>
-<rect x="535" y="245" width="355" height="100" rx="10" fill="#d9eee9" stroke="#7eb5ab" stroke-width="1.6"/>
-<text x="712.5" y="272" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">ESP32 DevKit</text>
-<text x="712.5" y="293" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Calibration gates · NTP</text>
-<text x="712.5" y="313" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">JSON · Wi-Fi · no actuator</text>
-<polyline points="152,218 152,231 240,231 240,245" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<polyline points="480,218 480,231 385,231 385,245" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<polyline points="807,218 807,245" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<polyline points="450,285 535,285" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<text x="490" y="275" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#173e46" text-anchor="middle">I2C</text>
-<polyline points="712,345 712,388 480,388 480,414" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<text x="600" y="381" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#173e46" text-anchor="middle">Private Wi-Fi / HTTP</text>
-<rect x="285" y="414" width="390" height="96" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="480.0" y="441" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">FastAPI monitoring</text>
-<text x="480.0" y="462" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Registered device · validation · alerts</text>
-<text x="480.0" y="482" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">POST /api/v1/ponds/{pondId}/readings</text>
-<polyline points="480,510 480,541" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<rect x="340" y="541" width="280" height="75" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="480.0" y="568" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">PostgreSQL</text>
-<text x="480.0" y="589" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Measurements + source identity</text>
-<polyline points="285,460 205,460 205,660" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<polyline points="675,460 740,460 740,660" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<text x="195" y="550" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#173e46" text-anchor="end">GET API</text>
-<text x="751" y="550" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#173e46" text-anchor="start">GET history</text>
-<rect x="45" y="660" width="320" height="92" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="205.0" y="687" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">React dashboard</text>
-<text x="205.0" y="708" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Actual readings · history · alerts</text>
-<rect x="580" y="660" width="320" height="92" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
-<text x="740.0" y="687" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">AI research interface</text>
-<text x="740.0" y="708" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Separate model eligibility checks</text>
-<text x="740.0" y="728" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">No automatic live forecast</text>
-<text x="30" y="785" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#4c6870" text-anchor="start">Salinity is not measured. Physical assembly, calibration and field accuracy are unverified.</text>
+<rect width="960" height="900" rx="18" fill="#f6faf9"/>
+<text x="30" y="38" font-family="Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#173e46">Nitrá | Hybrid demonstration architecture</text>
+<text x="30" y="65" font-family="Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#4c6870">Physical pH and temperature · synthetic DO replay · salinity excluded</text>
+<rect x="35" y="100" width="245" height="80" rx="10" fill="#e3f2ed" stroke="#79ada3" stroke-width="1.6"/>
+<text x="157.5" y="126" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">PH-4502C + E-201C</text>
+<text x="157.5" y="148" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">pH → conditioned Po</text>
+<rect x="315" y="100" width="245" height="80" rx="10" fill="#e3f2ed" stroke="#79ada3" stroke-width="1.6"/>
+<text x="437.5" y="126" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">DS18B20</text>
+<text x="437.5" y="148" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">Water temperature</text>
+<rect x="610" y="100" width="310" height="100" rx="10" fill="#fff1d9" stroke="#d0ae70" stroke-width="1.6"/>
+<text x="765.0" y="126" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">Synthetic DO dataset</text>
+<text x="765.0" y="148" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">37 values · 300 s scenario</text>
+<text x="765.0" y="168" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">No sensor / no observations</text>
+<rect x="35" y="225" width="245" height="75" rx="10" fill="#e3f2ed" stroke="#79ada3" stroke-width="1.6"/>
+<text x="157.5" y="251" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">ADS1115</text>
+<text x="157.5" y="273" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">A1 after voltage divider</text>
+<polyline points="158,180 158,225" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="145" y="345" width="320" height="90" rx="10" fill="#e3f2ed" stroke="#79ada3" stroke-width="1.6"/>
+<text x="305.0" y="371" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">ESP32</text>
+<text x="305.0" y="393" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">Calibration · NTP · Wi-Fi</text>
+<text x="305.0" y="413" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">sourceType=iot</text>
+<polyline points="158,300 158,322 230,322 230,345" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="438,180 438,322 380,322 380,345" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="610" y="345" width="310" height="90" rx="10" fill="#fff1d9" stroke="#d0ae70" stroke-width="1.6"/>
+<text x="765.0" y="371" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">Local Python publisher</text>
+<text x="765.0" y="393" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">DO-only replay · localhost</text>
+<text x="765.0" y="413" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">sourceType=simulation</text>
+<polyline points="765,200 765,345" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="270" y="500" width="420" height="100" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="480.0" y="526" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">FastAPI · P-HYBRID</text>
+<text x="480.0" y="548" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">Separate device and source keys</text>
+<text x="480.0" y="568" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">Parameter restrictions · threshold engine</text>
+<polyline points="305,435 305,463 390,463 390,500" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="319" y="456" font-family="Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#173e46">Private Wi-Fi</text>
+<polyline points="765,435 765,463 610,463 610,500" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="740" y="455" font-family="Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#173e46">HTTP</text>
+<rect x="335" y="643" width="290" height="75" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="480.0" y="669" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">PostgreSQL</text>
+<text x="480.0" y="691" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">Measurements + provenance</text>
+<polyline points="480,600 480,643" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="45" y="765" width="430" height="82" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="260.0" y="791" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">React dashboard</text>
+<text x="260.0" y="813" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">Actual pH/temp · synthetic DO · no salinity</text>
+<rect x="505" y="765" width="410" height="82" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="710.0" y="791" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#173e46">AI research interface</text>
+<text x="710.0" y="813" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#173e46">No operational DO prediction or aeration</text>
+<polyline points="480,718 480,740 260,740 260,765" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="480,718 480,740 710,740 710,765" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="30" y="875" font-family="Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#173e46">One development environment; demonstration pond has no registered aerator.</text>
 </svg>

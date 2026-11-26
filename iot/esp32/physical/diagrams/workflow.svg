@@ -14,7 +14,7 @@
 <rect x="235" y="294" width="430" height="90" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
 <text x="450.0" y="321" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Apply local calibration gates</text>
 <text x="450.0" y="342" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Reject unverified, invalid or out-of-interval values</text>
-<text x="450.0" y="362" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Temperature required for DO and pH</text>
+<text x="450.0" y="362" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Verified temperature required for pH</text>
 <polyline points="450,384 450,413" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <rect x="235" y="413" width="430" height="90" rx="10" fill="#fff9e8" stroke="#d0ae70" stroke-width="1.6"/>
 <text x="450.0" y="440" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Publication eligible?</text>
@@ -30,7 +30,7 @@
 <rect x="550" y="526" width="320" height="86" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
 <text x="710.0" y="553" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">POST telemetry</text>
 <text x="710.0" y="574" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Actual capture timestamp</text>
-<text x="710.0" y="594" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">No salinity; no automatic retry</text>
+<text x="710.0" y="594" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">PH / TEMPERATURE only; no automatic retry</text>
 <polyline points="710,612 710,641" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <rect x="550" y="641" width="320" height="82" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
 <text x="710.0" y="668" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Inspect server response</text>
@@ -40,5 +40,5 @@
 <rect x="235" y="781" width="430" height="76" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
 <text x="450.0" y="808" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Next acquisition</text>
 <text x="450.0" y="829" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Repeat preview and scheduled publication</text>
-<text x="30" y="890" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#4c6870" text-anchor="start">No eligible value is replaced by synthetic data; stale values expire in the backend.</text>
+<text x="30" y="890" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#4c6870" text-anchor="start">Synthetic DO is independent of ESP32; unavailable physical values are never replaced.</text>
 </svg>

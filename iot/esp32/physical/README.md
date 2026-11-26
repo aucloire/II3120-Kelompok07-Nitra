@@ -1,8 +1,8 @@
 # Nitrá | Physical ESP32 device
 
-A Wi-Fi-connected sensor node for dissolved oxygen, pH and water temperature. The firmware acquires actual electrical signals, checks local calibration conditions, synchronizes the clock, and publishes to Nitrá's existing monitoring API. It supports partial readings when an instrument is unavailable. No simulator, salinity estimation or actuator is required.
+A Wi-Fi-connected sensor node for pH and water temperature. The firmware acquires actual electrical signals, checks local calibration conditions, synchronizes the clock, and publishes to Nitrá's existing monitoring API. It supports partial readings when an instrument is unavailable. No DO or salinity sensor, TDS sensor or actuator is installed. Synthetic DO is supplied by a [separate publisher](../../simulator/DO_REPLAY.md), never by this firmware.
 
-**Status:** reference hardware and firmware; assembly, calibration, target compilation and hardware acceptance remain to be verified. The supported measurement design is a supervised, near-constant-temperature freshwater bench demonstration. It is not a field-validated shrimp-pond instrument.
+**Status:** reference hardware and firmware; assembly, calibration and hardware acceptance remain to be verified; compile the current firmware before uploading. The supported measurement design is a supervised, near-constant-temperature freshwater bench demonstration. It is not a field-validated shrimp-pond instrument.
 
 ![Architecture](diagrams/architecture.svg)
 
@@ -12,18 +12,17 @@ A Wi-Fi-connected sensor node for dissolved oxygen, pH and water temperature. Th
 | ---: | --- | --- |
 | 1 | ESP32 DevKit with ESP-WROOM-32 (classic ESP32) | 2.4 GHz Wi-Fi, USB programming, 3.3 V logic |
 | 1 | ADS1115 breakout (I2C, address 0x48) | External 16-bit ADC, supply and I2C pull-ups at 3.3 V |
-| 1 | DFRobot Gravity SEN0237-A DO kit | DO probe, membrane and conditioning board; analog output 0–3.0 V |
-| 1 | DFRobot Gravity SEN0161-V2 pH kit | pH probe and conditioning board; analog output 0–3.0 V |
+| 1 | PH-4502C module + E-201C pH electrode | 5 V reference module, conditioned analog Po output; verify exact revision |
+| 2 | 10 kΩ resistors (1% recommended) | Equal-value divider between Po and ADC A1; verify measured voltage before connecting |
 | 1 | Waterproof DS18B20, three-wire | Water temperature; verify wire colors from seller documentation |
 | 1 | 4.7 kΩ resistor | Pull-up for DS18B20 DQ to 3.3 V |
 | As needed | Breadboard, jumper wires, USB data cable, regulated low-voltage supply | Temporary dry electronics assembly; verify supply current and rail voltage |
 | As needed | Fresh pH buffers (choose two bracketing the target and an independent check), probe storage solution, clean water, rinse containers | Calibration and probe maintenance |
-| Access | Calibrated DO meter, thermometer, multimeter, reference pH buffers | Independent comparison and analog voltage checks |
-| As needed | Vendor-required DO membrane/electrolyte and lab PPE | Follow manufacturer instructions under lab supervision; do not improvise chemicals |
+| Access | Thermometer, multimeter, independent pH reference buffer | Independent comparison and analog voltage checks |
 
 The named sensor SKUs are the reference design, not substitutes for checking the purchased revision. A cheap TDS probe does not measure DO or salinity. The BOM excludes an OLED and aerator. Keep all conditioning boards, USB and breadboard dry; only the rated probe portions may contact water. Verify power before connecting signal pins. Use a protected low-voltage USB supply, not mains wiring near water.
 
-Manufacturer documentation: [DO kit SEN0237-A](https://wiki.dfrobot.com/sen0237-a/), [DO calibration](https://wiki.dfrobot.com/sen0237-a/docs/22521), [pH kit SEN0161-V2](https://wiki.dfrobot.com/sen0161-v2), [ESP32 development board](https://docs.platformio.org/en/stable/boards/espressif32/esp32dev.html). Reference-meter calibration below is a deliberately limited bench method; it is not the manufacturer's full temperature compensation algorithm.
+Check the PH-4502C module documentation from the actual supplier. Boards differ in output, pin labels and trim controls. The reference-divider and calibration method below must be verified before connection. See the [ESP32 board target](https://docs.platformio.org/en/stable/boards/espressif32/esp32dev.html).
 
 ## ESP32 and sensor connections
 
@@ -33,14 +32,14 @@ Manufacturer documentation: [DO kit SEN0237-A](https://wiki.dfrobot.com/sen0237-
 | --- | --- | --- |
 | ADS1115 VDD / GND | ESP32 3V3 / GND | Common ground in this reference circuit; verify module pull-ups are 3.3 V |
 | ADS1115 SDA / SCL | GPIO21 / GPIO22 | I2C; address 0x48 with ADDR tied to GND |
-| DO board A | ADS1115 A0 | Conditioned signal, not raw electrode |
-| pH board A | ADS1115 A1 | Conditioned signal, not raw electrode |
-| DO and pH board VCC / GND | Verified 3.3 V supply / common GND | The selected kits support 3.3 V; verify exact module and supply capacity |
+| PH-4502C Po | 10 kΩ upper resistor → divider node → ADS1115 A1 | Another 10 kΩ resistor connects node to GND; do not connect Po directly |
+| PH-4502C VCC / GND | Verified regulated 5 V / common GND | Check the board specification; never supply 5 V to ESP32 3V3 or ADS1115 |
+| PH-4502C Do/To and ADS1115 A0/A2/A3 | Not connected | Only the conditioned Po analog output is used |
 | DS18B20 VDD / GND | 3V3 / GND | Powered three-wire configuration |
 | DS18B20 DQ | GPIO4 | 4.7 kΩ pull-up to 3V3 |
 | USB | Development laptop or regulated source | Dry, low-voltage supply and programming |
 
-The ADS1115 is configured for ±4.096 V full-scale (`GAIN_ONE`), but **inputs must remain within its actual supply rails**. Measure both sensor outputs against ground with a multimeter before connecting to A0/A1; the expected module output is 0–3.0 V. Never connect a 5 V signal to the ADS1115 or ESP32. The diagram is a logical net map, not a board-specific pinout or PCB. Check printed labels on the purchased boards. The prior GPIO34/35/32 concept is not used by this firmware. Inspect each probe individually and then together for electrical interference; if readings shift, use separated samples for bench calibration and redesign isolation before simultaneous measurement.
+The ADS1115 uses `GAIN_ONE` (±4.096 V full scale), but its inputs must remain within the actual 3.3 V supply rails. For a verified 0–5 V PH-4502C Po output, the 10 kΩ / 10 kΩ divider nominally halves the signal (5 V becomes 2.5 V). Measure the unloaded Po and the divider node under operating conditions with a multimeter before connecting A1; ensure neither negative voltage nor voltage above the ADC rail is possible. The firmware accepts 0–3.0 V at A1. Do not connect an unknown output until its limits are established; the divider is not a universal overvoltage clamp. Calibration uses the voltage **after** the divider, not the original Po voltage. Any change in resistor network, module trim or supply requires re-verification. Keep the BNC module and electronics dry. Connect the electrode to the module BNC socket, not to GPIO. The diagram is a logical net map, not a universal board-specific pinout.
 
 ## Firmware organization
 
@@ -80,68 +79,68 @@ Copy-Item iot/esp32/physical/include/secrets.example.h iot/esp32/physical/includ
 Copy-Item iot/esp32/physical/include/calibration.example.h iot/esp32/physical/include/calibration.h
 ```
 
-Both local headers are ignored by Git. Do not overwrite an existing calibrated local header. Credentials are still compiled into the firmware image; do not distribute the binary or share the programmed board with untrusted parties. Rotate device credentials after the demonstration. Keep `publishEnabled=false` during instrument preparation and calibration. Upload the firmware and read `rawTempC`, `DO_mV` and `pH_mV` at 115200 baud. A preview is printed every five seconds. Raw voltage is not a water-quality measurement.
+Both local headers are ignored by Git. For this hardware configuration, preserve a backup of older local headers and use the updated identity and disabled calibration template. The old pH calibration cannot be reused after changing the board or divider. Credentials are still compiled into the firmware image; do not distribute the binary or share the programmed board with untrusted parties. Rotate device credentials after the demonstration. Keep `publishEnabled=false` during instrument preparation and calibration. Upload the firmware and read `rawTempC` and `pH_mV` at 115200 baud. A preview is printed every five seconds. Raw voltage is not a water-quality measurement.
 
 ### Temperature verification
 
-Compare the DS18B20 with a calibrated thermometer in well-mixed water at multiple temperatures in the intended range. Record stabilized readings, reference values, sensor identity and error. The optional `temperatureOffsetC` is the reference temperature minus the raw measurement; use it only if a constant correction is supported by comparisons. The firmware permits offsets of ±3 °C, but a large discrepancy requires investigation, not arbitrary correction. Enable `temperatureVerified` only when the documented acceptance criterion is met. Missing or implausible temperature prevents DO and pH publication as well.
+Compare the DS18B20 with a calibrated thermometer in well-mixed water at multiple temperatures in the intended range. Record stabilized readings, reference values, sensor identity and error. The optional `temperatureOffsetC` is the reference temperature minus the raw measurement; use it only if a constant correction is supported by comparisons. The firmware permits offsets of ±3 °C, but a large discrepancy requires investigation, not arbitrary correction. Enable `temperatureVerified` only when the documented acceptance criterion is met. Missing or implausible temperature prevents pH publication as well.
 
 ### pH verification
 
 Prepare the probe according to the vendor manual and use fresh traceable buffers. Select two values that bracket the intended bench measurements (for example pH 7 and 10, or a wider pair after checking linearity). Record stabilized ADS1115 millivolts, the buffer's actual pH at the observed temperature, and measured temperature for each reference. Rinse the probe between solutions. A third independent buffer inside the chosen interval is used to assess linearity and error. Use manufacturer-approved storage; do not store a pH electrode dry or assume this laboratory-grade probe is rated for long-term immersion.
 
-### DO verification
-
-Prepare the membrane and electrolyte according to the exact kit manual with lab supervision. Use an independent calibrated DO meter in two stable freshwater samples at nearly the same temperature, with distinct oxygen concentrations. Record each reference DO in mg/L, stabilized ADS1115 millivolts and temperature. An oxygenated sample and a lower-oxygen sample can be prepared in the lab without live animals. Do not assume a concentration from appearance, elapsed aeration or a fixed saturation constant. Observe the probe's flow and stabilization requirements and verify an independent intermediate reference. The reference meter must account for its own temperature, pressure and salinity settings. If access to an independent meter is unavailable, DO publication remains disabled.
-
 ### Calibration configuration
 
-Each reference has the order `{millivolts, referenceValue, temperatureC}`. In `calibration.h` replace the zero placeholders with recorded references; set the sensor's `enabled` field to `true` only after independent checks. No example coefficients are supplied as usable calibration. The conversion interpolates linearly between the two observed voltage/reference pairs. It rejects disabled or non-finite data, implausible slopes, inadequate separation, voltages outside the calibrated interval and temperatures more than 1 °C from either reference. These conservative gates are engineering choices, not biological thresholds. They do not provide general temperature compensation or guarantee electrode accuracy.
+Each reference has the order `{millivolts, referenceValue, temperatureC}`. In `calibration.h` replace the zero placeholders with recorded references; set the sensor's `enabled` field to `true` only after independent checks. No example coefficients are supplied as usable calibration. The conversion interpolates linearly between the two observed voltage/reference pairs. It rejects disabled or non-finite data, inadequate reference separation, voltages outside the calibrated interval and temperatures more than 1 °C from either reference. Either voltage slope direction is supported because module revisions differ; an independent buffer must confirm the actual response. These conservative gates are engineering choices, not biological thresholds. They do not provide general temperature compensation or guarantee electrode accuracy.
 
-The initial method is valid only within the experimentally verified freshwater bench interval. Do not publish brackish-water DO or extrapolate outside the calibration range. Disconnected analog probes can sometimes produce plausible voltages; the firmware cannot conclusively detect this. Independently check probe integrity, cross-interference and calibration before each session. Disable affected channels if uncertain, including when a probe is removed or a calibration condition changes. Do not interpret unavailable or omitted values as safe water.
+The initial method is valid only within the experimentally verified freshwater bench interval. Do not extrapolate outside the calibration range. Disconnected analog probes can sometimes produce plausible voltages; the firmware cannot conclusively detect this. Independently check probe integrity and calibration before each session. Disable affected channels if uncertain, including when a probe is removed or a calibration condition changes. Do not interpret unavailable or omitted values as safe water.
 
 ## Backend and private network
 
-Docker Desktop and Docker Compose v2 are required for the existing backend/database/frontend, not for compilation or ESP32 upload. Run commands from the repository root. Configure the existing `.env` according to the [project security guide](../../../docs/security.md), including `APP_ENV=development`, a strong JWT secret, and a per-device key of at least 16 characters:
+Docker Desktop and Docker Compose v2 run the existing backend/database/frontend, not the ESP32. Use the existing project name and user accounts. The dedicated demonstration pond isolates its readings without creating another Compose project or database volume.
+
+Configure the root `.env` in accordance with the [security guide](../../../docs/security.md). Preserve existing secrets and mappings; add entries for the two new identities using distinct randomly generated keys of at least 16 characters:
 
 ```dotenv
-NITRA_IOT_API_KEYS_JSON={"SEN-001":"REPLACE_WITH_A_UNIQUE_RANDOM_SECRET"}
+APP_ENV=development
+NITRA_IOT_API_KEYS_JSON={"SEN-HYBRID-001":"REPLACE_WITH_PHYSICAL_KEY"}
+NITRA_SIMULATION_API_KEYS_JSON={"SIM-DO-001":"REPLACE_WITH_REPLAY_KEY"}
 NITRA_READING_MAX_AGE_MINUTES=15
 NITRA_DEVICE_MAX_AGE_MINUTES=15
+NITRA_LAN_IP=192.168.1.10
 ```
 
-Generate a strong device secret locally and put the same value in `secrets.h`; never commit it or use a simulator key. The values above are configuration examples, not credentials. A five-minute publication interval with a 15-minute freshness window is the reference configuration.
+The JSON examples illustrate the additional entries, not replacement maps when other identities already exist. Generate two distinct secrets with `python -c "import secrets; print(secrets.token_hex(32))"`. Keep the physical key in `secrets.h` and replay key on the development laptop only. Use a trusted private Wi-Fi network with the ESP32 and laptop connected. Replace `NITRA_LAN_IP` with the active private IPv4 from `ipconfig`; use a restricted firewall rule for TCP 8002, never internet port forwarding. This HTTP implementation is for private development only.
 
-Use a private Wi-Fi network or isolated hotspot shared by the laptop and ESP32. The default backend is bound to `127.0.0.1`; the LAN Compose configuration adds a second binding to the laptop's chosen private IPv4, preserving the existing localhost interface. Use `ipconfig` to identify the correct IPv4. Permit TCP 8002 only from the test device or trusted subnet via the host firewall. Do not port-forward, expose on public Wi-Fi or run against production. The firmware intentionally supports only private development HTTP; internet deployment requires a separate TLS-enabled implementation and credential management.
-
-Use a dedicated Compose project to keep physical readings separate from simulator history. If the regular development services occupy the same ports, stop them first without deleting volumes:
+From the repository root, use the same Compose project name shown in `docker compose ls --all`. If you have additional Compose files for AI, retain them in the invocation. Start the regular services and register the dedicated demonstration pond:
 
 ```powershell
-docker compose stop
-$env:NITRA_LAN_IP = '192.168.1.10' # Replace with the laptop private IPv4
-$env:COMPOSE_PROJECT_NAME = 'nitra-physical'
-$env:COMPOSE_FILE = 'docker-compose.yml;iot/esp32/physical/compose.lan.yml'
-docker compose config --quiet
-docker compose up -d --build db backend frontend
+docker compose up -d --build
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.scripts.seed_demo
-docker compose exec backend python -m app.scripts.create_user --username physical-manager --role manager
+docker compose exec backend python -m app.scripts.seed_hybrid
+```
+
+No new user account is required if manager/operator accounts already exist. The registration creates `P-HYBRID` and `SEN-HYBRID-001`, without inserting readings or an aerator. When the board is ready, add the existing LAN configuration to the same project (use the actual project name if it differs from the default):
+
+```powershell
+docker compose -f docker-compose.yml -f iot/esp32/physical/compose.lan.yml config --quiet
+docker compose -f docker-compose.yml -f iot/esp32/physical/compose.lan.yml up -d --no-deps --force-recreate backend
 Invoke-RestMethod http://localhost:8002/health
 ```
 
-The first account creation is interactive; reuse that account on subsequent sessions. A dedicated project isolates named volumes, provided no simulator is run against it. If `COMPOSE_FILE` handling differs in the shell, supply `-f docker-compose.yml -f iot/esp32/physical/compose.lan.yml -p nitra-physical` explicitly for every Compose invocation. The sample assumes default ports and the root frontend API base URL points to `http://localhost:8002/api/v1`.
+Both localhost and the selected LAN address must reach the same backend. Do not set a new Compose project name or delete volumes. If previous sessions set `COMPOSE_FILE` or `COMPOSE_PROJECT_NAME`, check the existing containers and use the correct project explicitly rather than creating another one.
 
 ## Telemetry publication and dashboard
 
-In `secrets.h`, configure `wifiSsid`, `wifiPassword`, `backendUrl` (for example `http://192.168.1.10:8002`, without a trailing slash), `pondId=P001`, `deviceId=SEN-001`, `deviceKey`, and the NTP server. Set `publishEnabled=true` only when the configured channels have documented reference checks. Rebuild and upload. The ESP32 must have reachable NTP; it suppresses transmission until the clock is synchronized and after six hours without a synchronization notification. The actual capture timestamp is UTC; no host relay or uptime timestamp is used.
+In `secrets.h`, configure `wifiSsid`, `wifiPassword`, `backendUrl` (for example `http://192.168.1.10:8002`, without a trailing slash), `pondId=P-HYBRID`, `deviceId=SEN-HYBRID-001`, `deviceKey`, and the NTP server. Set `publishEnabled=true` only when the configured channels have documented reference checks. Rebuild and upload. The ESP32 must have reachable NTP; it suppresses transmission until the clock is synchronized and after six hours without a synchronization notification. The actual capture timestamp is UTC; no host relay or uptime timestamp is used.
 
 ![Measurement workflow](diagrams/workflow.svg)
 
-Serial output includes raw and accepted local values, Wi-Fi/clock status, HTTP response code and server validation result. It never prints the device key. The default publication interval is 300000 ms (five minutes); preview remains five seconds. For a separate short demonstration, change `sampleIntervalMs` to 10000, recompile and use an isolated database. Restore the regular cadence for preflight. The UI polls monitoring data about every 30 seconds. A failed delivery is logged; an uncertain POST is not automatically repeated. There is no offline queue and missing readings are not reconstructed.
+Serial output includes raw and accepted local values, Wi-Fi/clock status, HTTP response code and server validation result. It never prints the device key. The default publication interval is 300000 ms (five minutes); preview remains five seconds. For a short demonstration, change `sampleIntervalMs` to 10000 and recompile; use the dedicated demonstration pond. Restore the regular cadence for preflight. The UI polls monitoring data about every 30 seconds. A failed delivery is logged; an uncertain POST is not automatically repeated. There is no offline queue and missing readings are not reconstructed.
 
-Open `http://localhost:5174` with demo mode disabled (`VITE_DEMO_MODE=false` or unset). Log in as the manager and select `P001`. Configure DO, pH and temperature evaluation limits using the dashboard's threshold settings. In the current UI, a valid and fresh reading needs a configured threshold to display as Normal/Warning. Use site-specific limits in real operation; any temporary bench-test limit must be labelled as a test and restored afterward. A physical threshold alert is based on measured values and is distinct from predictive risk.
+Open `http://localhost:5174` with demo mode disabled (`VITE_DEMO_MODE=false` or unset). Log in as the manager and select `P-HYBRID`. Configure pH and temperature evaluation limits, plus a separately labelled synthetic DO demonstration threshold using the dashboard's threshold settings. In the current UI, a valid and fresh reading needs a configured threshold to display as Normal/Warning. Use site-specific limits in real operation; any temporary bench-test limit must be labelled as a test and restored afterward. A pH or temperature threshold alert is based on measured values; DO threshold events are synthetic demonstrations only. Do not enable UI design preview mode.
 
-The payload schema is identical to the existing monitoring API. Only available measurements are included; `sourceType=iot` and registered `deviceId` identify the node. Check `201` plus `validationStatus=valid`, then verify `GET /api/v1/ponds/P001/readings` and the **Actual (Sensor)** display using the authorized user account. Salinity has no reading in a clean database and must remain unavailable. If a channel fails, its last accepted value can remain visible until the freshness limit expires; omission is not an immediate per-channel fault report. The current device endpoint reflects recent telemetry, not an independent heartbeat. AI remains research-only until the separate integration and eligibility requirements are met.
+The payload schema is identical to the existing monitoring API. Only available measurements are included; `sourceType=iot` and registered `deviceId` identify the node. Check `201` plus `validationStatus=valid`, then verify `GET /api/v1/ponds/P-HYBRID/readings` and the **Actual (Sensor)** display using the authorized user account. Salinity and TDS are not acquired. DO is provided only by the separate synthetic publisher. If a channel fails, its last accepted value can remain visible until the freshness limit expires; omission is not an immediate per-channel fault report. The current device endpoint reflects recent telemetry, not an independent heartbeat. AI remains research-only until the separate integration and eligibility requirements are met.
 
 ## Troubleshooting
 
@@ -149,7 +148,7 @@ The payload schema is identical to the existing monitoring API. Only available m
 | --- | --- |
 | No upload / COM port | USB data cable, board driver, correct port, close Serial Monitor; board-specific BOOT procedure |
 | `rawTempC=unavailable` | DS18B20 wiring, pull-up, one device only, probe connection |
-| `DO_mV` or `pH_mV` unavailable | ADS1115 address/power, signal range, unstable voltage and wiring |
+| `pH_mV` unavailable | ADS1115 address/power, signal range, unstable voltage and wiring |
 | Raw voltage present but converted reading unavailable | Check enable flag, recorded reference pairs, temperature tolerance and calibrated voltage interval |
 | Clock unavailable | Confirm Wi-Fi, DNS and NTP access; inspect actual UTC time |
 | HTTP negative code / timeout | Confirm LAN IP, firewall, Docker port binding and Wi-Fi client isolation; inspect history before repeating a request |
@@ -160,11 +159,6 @@ The payload schema is identical to the existing monitoring API. Only available m
 
 ## Shutdown and evidence
 
-Disconnect the ESP32 power when bench work is complete, rinse/store the probes per manufacturer guidance, and stop only the physical Compose project. Keep the data volume for evidence.
-
-```powershell
-docker compose stop
-Remove-Item Env:COMPOSE_FILE, Env:COMPOSE_PROJECT_NAME, Env:NITRA_LAN_IP
-```
+Disconnect the ESP32 power when bench work is complete, rinse/store the probes per manufacturer guidance, and stop the DO publisher with Ctrl+C. Keep the main Docker environment and database volume for evidence. To remove the temporary LAN exposure, recreate the backend using the original Compose files and the existing project name (`docker compose up -d --no-deps --force-recreate backend` with the normal configuration).
 
 See [testing and evidence](TESTING.md) for automated tests and the physical acceptance record. Report actual results rather than marking planned tests as successful. Device keys and Wi-Fi passwords must be removed from screenshots and logs.

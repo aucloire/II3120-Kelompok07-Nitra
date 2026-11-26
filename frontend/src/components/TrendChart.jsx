@@ -62,7 +62,7 @@ function chartInfo(history, forecast, threshold, demo = false, window) {
   const x1 = toX(end);
   const y0 = 14, y1 = 223;
   const toY = v => y1 - ((v - min) / (max - min)) * (y1 - y0);
-  const points = readings.map((x,i) => ({ x: toX(Date.parse(x.recordedAt)), y: toY(x.value), v:x.value, t:x.recordedAt }));
+  const points = readings.map((x,i) => ({ x: toX(Date.parse(x.recordedAt)), y: toY(x.value), v:x.value, t:x.recordedAt, sourceType:x.sourceType }));
   const last = points.at(-1);
   const predictionPoint = predicted == null ? null : { x: toX(target), y: toY(predicted), v: predicted, t:forecast.targetAt };
   return { readings, points, last, predictionPoint, curve: curvePath(points), min, max, ticks, right, toY, x0, x1, y0, y1, threshold: threshold?.minValue, upperThreshold: threshold?.maxValue, start, end, toX };
@@ -99,7 +99,7 @@ export default function TrendChart({ demo = false, parameter, onParameter, range
   const forecastLabel = prediction?.modelVersion ? `AI Forecast (${prediction.modelVersion})` : 'AI Forecast';
   return (
     <section className="panel trend-panel" id="trend-analysis" aria-label="Water quality trends">
-      <div className="trend-heading"><div><h2>Water quality trends</h2><p>Measured readings and 60-minute AI forecast</p></div></div>
+      <div className="trend-heading"><div><h2>Water quality trends</h2><p>Recorded history and available forecast</p></div></div>
       <div className="chart-toolbar">
         <div className="parameter-tabs" role="group" aria-label="Select water parameter">
           {PARAMS.map(p => <button key={p} type="button" className={parameter===p?'selected':''} aria-pressed={parameter===p} onClick={()=>onParameter(p)}>{LABELS[p]}</button>)}
@@ -148,7 +148,7 @@ export default function TrendChart({ demo = false, parameter, onParameter, range
               <g transform={`translate(${Math.max(35,Math.min(info.right-200,inspected.x-100))} ${inspected.y>=info.y0+64?inspected.y-60:inspected.y+13})`}>
                 <rect width="200" height="46" rx="6" fill="#163e49"/>
                 <text x="100" y="17" textAnchor="middle" fill="#dcecef" fontSize="11">{formatWib(inspected.t)} WIB</text>
-                <text x="100" y="34" textAnchor="middle" fill="#fff" fontSize="12" fontWeight="600">{inspected.forecast?'Forecast':'Measured'} · {inspected.v.toFixed(1)} {inspected.forecast?prediction?.unit:history?.[0]?.unit}</text>
+                <text x="100" y="34" textAnchor="middle" fill="#fff" fontSize="12" fontWeight="600">{inspected.forecast?'Forecast':inspected.sourceType==='simulation'?'Synthetic':inspected.sourceType==='iot'?'Sensor':inspected.sourceType==='manual'?'Manual':'Recorded'} · {inspected.v.toFixed(1)} {inspected.forecast?prediction?.unit:history?.[0]?.unit}</text>
               </g>
             </g>}
           </svg>
@@ -156,9 +156,9 @@ export default function TrendChart({ demo = false, parameter, onParameter, range
         </> : <div className="chart-empty" role="status">{loading ? 'Loading measurement history…' : 'No validated measurements available for this range.'}</div>}
       </div>
       <div className="chart-legend">
-        <span title={!demo && history?.length===100 ? "Showing up to 100 readings from the API" : undefined}><i className="legend-swatch actual" />Measured Data</span>
+        <span title={!demo && history?.length===100 ? "Showing up to 100 readings from the API" : undefined}><i className="legend-swatch actual" />Recorded Data</span>
         <span><i className="legend-swatch forecast" />{forecastLabel}</span>
-        <span><i className="legend-swatch threshold" />Safe Threshold</span>
+        <span><i className="legend-swatch threshold" />Configured Threshold</span>
         <span className="legend-tz">Time shown in WIB</span>
       </div>
     </section>

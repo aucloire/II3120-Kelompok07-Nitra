@@ -1,8 +1,8 @@
 # Nitrá | Internet of Things
 
-The IoT module connects water-quality measurements to Nitrá's aquaculture monitoring service. A physical ESP32 reads dissolved oxygen (DO), pH and water temperature, timestamps the observations, and transmits them to FastAPI over a private Wi-Fi network. The backend validates, stores and evaluates the readings; the dashboard displays their source, status and history.
+The IoT module connects water-quality measurements to Nitrá's aquaculture monitoring service. A physical ESP32 reads pH and water temperature, timestamps the observations, and transmits them to FastAPI over a private Wi-Fi network. A separate Python publisher replays a fixed synthetic dissolved oxygen (DO) dataset into the dedicated demonstration pond. The backend validates, stores and evaluates the readings; the dashboard displays their source, status and history.
 
-**Implementation status:** physical firmware and reference circuit are provided; the hardware has not been purchased, assembled, calibrated or tested. The initial design is a supervised freshwater bench prototype, not a validated brackish-water monitoring instrument. Salinity is outside the physical prototype scope and remains unavailable. The firmware never generates replacement readings or operates an aerator.
+**Implementation status:** firmware and reference circuit are provided; the hardware has not been assembled, calibrated or tested. The prototype is a supervised freshwater bench demonstration, not a validated brackish-water monitoring instrument. DO is synthetic, never a sensor observation. Salinity is outside the physical prototype scope and remains unavailable. The firmware never generates replacement readings or operates an aerator.
 
 ![Nitrá physical IoT architecture](esp32/physical/diagrams/architecture.svg)
 
@@ -14,13 +14,13 @@ The IoT module connects water-quality measurements to Nitrá's aquaculture monit
 | [`esp32/physical/TESTING.md`](esp32/physical/TESTING.md) | Software verification and physical acceptance protocol |
 | [`esp32/wokwi/`](esp32/wokwi/README.md) | Virtual ESP32 and relay for development only |
 | [`esp32/physical-concept/`](esp32/physical-concept/README.md) | Earlier four-parameter design, retained for traceability |
-| [`simulator/`](simulator/README.md) | Python synthetic telemetry for backend regression testing |
+| [`simulator/`](simulator/README.md) | DO-only dataset replay and legacy synthetic telemetry for regression testing |
 | [`telemetry_preflight.py`](telemetry_preflight.py) | Read-only history quality and source-identity inspection |
 | [`tests/`](tests/) and [`e2e/`](e2e/) | Automated telemetry and HTTP integration tests |
 
 ## Physical devices and operation
 
-The reference configuration uses an ESP32 DevKit with an ADS1115 ADC, a DFRobot SEN0237-A DO kit, a DFRobot SEN0161-V2 pH kit and a waterproof DS18B20. An external ADC acquires the conditioned analog outputs; the DS18B20 communicates over 1-Wire. The ESP32 publishes only enabled, locally checked measurements, using its NTP-synchronized clock. Unavailable parameters are omitted rather than replaced with constants or simulation.
+The reference configuration uses an ESP32 DevKit with an ADS1115 ADC, a PH-4502C conditioning module with E-201C electrode, voltage conditioning and a waterproof DS18B20. An external ADC acquires the conditioned pH signal; the DS18B20 communicates over 1-Wire. The ESP32 publishes only enabled, locally checked measurements, using its NTP-synchronized clock. Unavailable parameters are omitted rather than replaced with constants or simulation.
 
 ![ESP32 pin configuration](esp32/physical/diagrams/wiring.svg)
 
@@ -34,14 +34,14 @@ The [physical implementation guide](esp32/physical/README.md) includes the bill 
 | --- | --- |
 | Endpoint | `POST /api/v1/ponds/{pondId}/readings` |
 | Authentication | `X-Device-Key` with a device-specific secret |
-| Source | `sourceType=iot`, registered `deviceId` (development seed `SEN-001`) |
+| Source | `sourceType=iot`, registered `deviceId=SEN-HYBRID-001` (pond `P-HYBRID`) |
 | Timestamp | UTC ISO 8601 with `Z` from the synchronized device clock |
-| DO | `DO`, `mg/L` |
+| DO | Only from `sourceType=simulation`, `sourceIdentifier=SIM-DO-001`, `mg/L` |
 | pH | `PH`, JSON `null` unit |
 | Temperature | `TEMPERATURE`, `°C` |
 | Salinity | Not published by the physical node |
 
-The backend accepts one to four distinct parameters; the physical node submits at most three. HTTP `201` means the request was stored, not necessarily that it is valid. Check `validationStatus`. Physical provenance and calibration require independent evidence even for a valid response. Source identifiers for simulation and manual input must not be substituted for registered physical device identity. See the [integration contract](../docs/integration-contracts.md).
+The backend accepts one to four distinct parameters; the physical node submits at most two. HTTP `201` means the request was stored, not necessarily that it is valid. Check `validationStatus`. Physical provenance and calibration require independent evidence even for a valid response. Source identifiers for simulation and manual input must not be substituted for registered physical device identity. See the [integration contract](../docs/integration-contracts.md).
 
 ## Telemetry quality inspection
 
@@ -59,12 +59,12 @@ $env:NITRA_MONITORING_TOKEN = (Invoke-RestMethod `
 Remove-Variable password, body, securePassword
 ```
 
-With a clean physical test database and a five-minute publication interval, collect at least three hours of history (37 observations per continuously available parameter). Inspect each implemented parameter independently:
+With the dedicated demonstration pond and a five-minute publication interval, collect at least three hours of history (37 observations per continuously available parameter). Inspect each implemented parameter independently:
 
 ```powershell
-foreach ($parameter in @('DO', 'PH', 'TEMPERATURE')) {
-  python -m iot.telemetry_preflight --pond-id P001 --parameter $parameter `
-    --interval-minutes 5 --expected-source-type iot --expected-source-id SEN-001 `
+foreach ($parameter in @('PH', 'TEMPERATURE')) {
+  python -m iot.telemetry_preflight --pond-id P-HYBRID --parameter $parameter `
+    --interval-minutes 5 --expected-source-type iot --expected-source-id SEN-HYBRID-001 `
     --output "ai/artifacts/forecasting/iot-preflight-$parameter.json"
 }
 Remove-Item Env:NITRA_MONITORING_TOKEN
@@ -84,10 +84,12 @@ The 60-minute cadence is also supported with `--interval-minutes 60 --max-age-mi
 
 See [testing and evidence](esp32/physical/TESTING.md) for commands, expected results and unexecuted hardware test records. Synthetic test results are not physical evidence.
 
-## Simulation for software development
+## Synthetic DO demonstration
 
-The Python and Wokwi tools remain available for regression testing only. Follow their own documentation and use a separate development database. The physical demonstration uses neither tool. Keep `sourceType=simulation` for all synthetic inputs.
+The [DO dataset and replay guide](simulator/DO_REPLAY.md) describes the 37-point synthetic time series and local publisher. The physical node and the publisher use separate identities and keys in the existing Docker environment; the dedicated `P-HYBRID` pond isolates their history from earlier simulator runs. Only the DO publisher is permitted to send synthetic measurements to this pond. The general four-parameter simulator and Wokwi remain available for regression testing elsewhere, not for the hybrid demonstration.
+
+Use the existing manager/operator accounts. Salinity and TDS are excluded; no dummy values are inserted. Synthetic DO threshold events are demonstration evidence only and do not generate operational aeration recommendations. No prediction eligibility checks are bypassed.
 
 ## Limitations
 
-The prototype is restricted to its measured calibration interval, verified temperature range and freshwater bench conditions. DO accuracy in brackish water requires salinity/pressure and temperature compensation validation. The pH reference kit is a laboratory-grade instrument; continuous immersion must be assessed against the purchased probe specifications. No physical safety certification, production reliability, automatic aeration or AI operational readiness is claimed.
+The prototype is restricted to its measured calibration interval, verified temperature range and freshwater bench conditions. Physical DO and salinity accuracy cannot be assessed because neither sensor is installed. Continuous pH probe immersion must be assessed against the purchased electrode specifications. No physical safety certification, production reliability, automatic aeration or AI operational readiness is claimed.

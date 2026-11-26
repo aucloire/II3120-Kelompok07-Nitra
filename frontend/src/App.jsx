@@ -52,12 +52,12 @@ function ThresholdText({ threshold, code }) {
   return `Target not configured for ${code}`;
 }
 
-function MetricCard({ code, data }) {
+function MetricCard({ code, data, hybridDemo = false }) {
   const reading = readingFor(data, code);
   const forecast = forecastFor(data, code);
   const threshold = thresholdFor(data, code);
   const usableReading = reading?.validationStatus === 'valid' && reading?.freshnessStatus === 'fresh' && ['normal','warning'].includes(reading?.parameterStatus) && Number.isFinite(reading?.value);
-  const usablePrediction = forecast?.predictionStatus === 'valid' && ['normal','warning'].includes(forecast?.riskStatus) && Number.isFinite(forecast?.predictedValue) && (DEMO || (forecast?.targetAt && new Date(forecast.targetAt).getTime() > Date.now()));
+  const usablePrediction = !hybridDemo && forecast?.predictionStatus === 'valid' && ['normal','warning'].includes(forecast?.riskStatus) && Number.isFinite(forecast?.predictedValue) && (DEMO || (forecast?.targetAt && new Date(forecast.targetAt).getTime() > Date.now()));
   const badData = !usableReading;
   const warning = (usableReading && reading.parameterStatus === 'warning') || (usablePrediction && forecast.riskStatus === 'warning');
   const status = badData ? (reading?.validationStatus === 'valid' && reading?.freshnessStatus === 'stale' ? 'Stale' : reading?.validationStatus === 'invalid' ? 'Invalid' : reading?.validationStatus === 'pending' ? 'Pending' : 'Unavailable') : warning ? 'Warning' : 'Normal';
@@ -66,8 +66,8 @@ function MetricCard({ code, data }) {
     <div className={`metric-card ${warning?'metric-warning':''}`}>
       <div className="metric-heading"><span className="metric-icon"><Icon name={ICONS[code]} size={18}/></span><span className="metric-title">{LABELS[code]}</span><Badge tone={tone}>{status}</Badge></div>
       <div className="metric-body">
-        <div className="metric-measure"><span className="metric-label">{DEMO ? 'Demo reading' : reading?.sourceType === 'iot' ? 'Actual (Sensor)' : reading?.sourceType === 'simulation' ? 'Simulated reading' : reading?.sourceType === 'manual' ? 'Manual reading' : 'Reading unavailable'}</span><div className="metric-value-line"><strong>{usableReading ? safeNumber(reading.value) : '—'}</strong><span className="unit">{UNITS[code]}</span>{code==='DO'&&usableReading&&<span className={reading.parameterStatus==='warning'?'reading-warning':'reading-normal'}>{reading.parameterStatus==='warning'?'Warning':'Normal'}</span>}</div></div>
-        <div className="metric-measure forecast-measure"><span className="metric-label">{DEMO?'Demo forecast':`Forecast (+${forecast?.horizonMinutes ?? '—'}m AI)`}</span><div className="metric-value-line"><strong className={warning?'value-warn':''}>{usablePrediction ? safeNumber(forecast.predictedValue) : '—'}</strong><span className={warning?'unit value-warn':'unit'}>{UNITS[code]}</span></div></div>
+        <div className="metric-measure"><span className="metric-label">{hybridDemo && code==='SALINITY' ? 'Not implemented' : hybridDemo && code==='DO' && reading?.sourceType==='simulation' ? 'Synthetic DO dataset' : DEMO ? 'Demo reading' : reading?.sourceType === 'iot' ? 'Actual (Sensor)' : reading?.sourceType === 'simulation' ? 'Simulated reading' : reading?.sourceType === 'manual' ? 'Manual reading' : 'Reading unavailable'}</span><div className="metric-value-line"><strong>{usableReading ? safeNumber(reading.value) : '—'}</strong><span className="unit">{UNITS[code]}</span>{code==='DO'&&usableReading&&<span className={reading.parameterStatus==='warning'?'reading-warning':'reading-normal'}>{reading.parameterStatus==='warning'?'Warning':'Normal'}</span>}</div></div>
+        <div className="metric-measure forecast-measure"><span className="metric-label">{hybridDemo?'Forecast unavailable':DEMO?'Demo forecast':`Forecast (+${forecast?.horizonMinutes ?? '—'}m AI)`}</span><div className="metric-value-line"><strong className={warning?'value-warn':''}>{usablePrediction ? safeNumber(forecast.predictedValue) : '—'}</strong><span className={warning?'unit value-warn':'unit'}>{UNITS[code]}</span></div></div>
       </div>
       <div className="metric-foot"><ThresholdText threshold={threshold} code={code}/>{DEMO&&code==='DO'&&warning&&<svg width="69" height="15" viewBox="0 0 69 15" aria-hidden="true"><path d="M1 3 12 5 22 3 31 8 42 7 51 11 60 12 68 14" stroke="#E37C00" strokeWidth="1.5" fill="none"/><circle cx="68" cy="14" r="2" fill="#E37C00"/></svg>}</div>
       {reading && !DEMO && <span className="sr-only">Source {reading.sourceType || 'unavailable'}. Last reading {formatWib(reading.recordedAt)}. Validation {reading.validationStatus}. Freshness {reading.freshnessStatus}.</span>}
@@ -152,7 +152,8 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const aeratorStatus = DEMO ? snapshot.aerator : statusSnapshot?.value;
   const statusProblem = DEMO ? '' : statusSnapshot?.error || (!statusSnapshot?.value ? 'Aerator status unavailable.' : '');
   const command = aeratorStatus?.latestCommand || null;
-  const canControl = Boolean(pondId && (DEMO || ['manager','operator'].includes(role)) && aeratorStatus?.isActive !== false && aeratorStatus && !statusProblem && !inFlight(command));
+  const hybridDemo = !DEMO && pondId === 'P-HYBRID';
+  const canControl = Boolean(!hybridDemo && pondId && (DEMO || ['manager','operator'].includes(role)) && aeratorStatus?.isActive !== false && aeratorStatus && !statusProblem && !inFlight(command));
   const [refresh, setRefresh] = useState(0);
   const data = { ...(DEMO ? snapshot : { ...(snapshotKey === pondId ? snapshot : INITIAL), history: historyKey === `${pondId}/${parameter}/${range}` ? snapshot.history : [] }), aerator: aeratorStatus || null };
   const pond = ponds.find(p => p.pondId === pondId);
@@ -354,7 +355,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const predictionDo = forecastFor(data,'DO');
   const minDo = thresholdFor(data,'DO')?.minValue;
   const predictionCurrent = DEMO || (predictionDo?.targetAt && new Date(predictionDo.targetAt).getTime() > Date.now());
-  const validPredictedRisk = predictionCurrent && predictionDo?.predictionStatus === 'valid' && predictionDo?.riskStatus === 'warning' && Number.isFinite(predictionDo.predictedValue);
+  const validPredictedRisk = !hybridDemo && predictionCurrent && predictionDo?.predictionStatus === 'valid' && predictionDo?.riskStatus === 'warning' && Number.isFinite(predictionDo.predictedValue);
   const activeDoAlert = data.alerts.find(a => a.parameterCode === 'DO' && a.status === 'active');
   const showRisk = Boolean(activeDoAlert || validPredictedRisk);
   const freshDo = readingDo?.validationStatus === 'valid' && readingDo?.freshnessStatus === 'fresh' && Number.isFinite(readingDo.value);
@@ -367,7 +368,9 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const postTreatmentRisk = data.recommendations.find(r=>r.actionType==='evaluate_aeration');
   const periodLabel = DEMO ? '13 November 2026' : formatWib(new Date(), { day:'numeric', month:'long', year:'numeric' });
   const titlePond = pond?.pondName || 'Select pond';
-  const alertDescription = showRisk && validPredictedRisk
+  const alertDescription = hybridDemo
+    ? 'Synthetic DO crossed a demonstration threshold. This is not a physical oxygen observation.'
+    : showRisk && validPredictedRisk
     ? `AI forecasts ${safeNumber(predictionDo.predictedValue)} mg/L in ${predictionDo.horizonMinutes} minutes${minDo!=null?` (minimum ${safeNumber(minDo)} mg/L)`:''}. ${freshDo?`Current reading is ${safeNumber(readingDo.value)} mg/L.`:'Current reading unavailable.'}`
     : activeDoAlert?.alertType==='actual' ? 'A validated measurement is outside the configured threshold.'
       : 'A water quality alert is active. Review the latest validated data.';
@@ -394,22 +397,23 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         <div className="snapshot-date"><small>{DEMO?'Pond snapshot':snapshotKey===pondId && lastRefresh ? `Refreshed ${formatWib(lastRefresh,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})} WIB` : 'Snapshot not fully refreshed'}</small><span>{periodLabel} <i>·</i> WIB</span></div>
       </section>
       {DEMO && <div className="demo-ribbon" role="status"><Icon name="info" size={14}/> Design preview — all readings, forecasts and commands are sample/simulated data, not live sensor or device states.</div>}
+      {hybridDemo && <div className="demo-ribbon" role="status"><Icon name="info" size={14}/> Hybrid demonstration: pH and temperature are physical sensor channels; DO is synthetic, salinity is not implemented. DO alerts are test events only. No aerator is controlled.</div>}
       {error && !DEMO && <div className="api-error" role="alert"><Icon name="info" size={17}/> {error} <IconButton label="Retry loading dashboard" onClick={reload}/></div>}
       {showRisk && <section className="risk-alert" role="alert">
         <span className="alert-icon"><Icon name="alert" size={24}/></span>
-        <div className="risk-copy"><strong>{validPredictedRisk ? 'Dissolved oxygen is forecast to fall below target' : 'Dissolved oxygen requires attention'}</strong><p>{alertDescription}</p></div>
-        <ActionButton className="btn-alert" onClick={()=>{setParameter('DO');document.getElementById('trend-analysis')?.scrollIntoView({behavior:'smooth',block:'center'});}}>View AI Analysis <Icon name="arrow" size={16}/></ActionButton>
+        <div className="risk-copy"><strong>{hybridDemo ? 'Synthetic DO demonstration warning' : validPredictedRisk ? 'Dissolved oxygen is forecast to fall below target' : 'Dissolved oxygen requires attention'}</strong><p>{alertDescription}</p></div>
+        <ActionButton className="btn-alert" onClick={()=>{setParameter('DO');document.getElementById('trend-analysis')?.scrollIntoView({behavior:'smooth',block:'center'});}}>{hybridDemo ? 'View synthetic DO history' : 'View AI Analysis'} <Icon name="arrow" size={16}/></ActionButton>
       </section>}
       {!showRisk && <section className={`risk-alert risk-neutral ${loading?'is-loading':''}`} role="status"><span className="alert-icon"><Icon name="info" size={22}/></span><div className="risk-copy"><strong>{loading?'Loading water quality assessment':!pondId?'No pond selected':'No active dissolved oxygen alert'}</strong><p>{loading?'Fetching validated measurements and predictions…':!pondId?'Choose a pond to inspect monitoring data.':'A missing or invalid reading is not treated as an all-clear; inspect data freshness below.'}</p></div></section>}
 
-      <section className="metrics-grid" aria-label="Water quality metrics">{CODES.map(code=><MetricCard key={code} code={code} data={data}/>)}</section>
+      <section className="metrics-grid" aria-label="Water quality metrics">{CODES.map(code=><MetricCard key={code} code={code} data={data} hybridDemo={hybridDemo}/>)}</section>
       <div className="analysis-grid">
-        <TrendChart demo={DEMO} parameter={parameter} onParameter={setParameter} range={range} onRange={setRange} history={data.history} prediction={forecastFor(data,parameter)} threshold={thresholdFor(data,parameter)} loading={historyLoading || (!DEMO && historyKey !== `${pondId}/${parameter}/${range}`)} error={historyError} window={chartWindow} onRetry={reload}/>
+        <TrendChart demo={DEMO} parameter={parameter} onParameter={setParameter} range={range} onRange={setRange} history={data.history} prediction={hybridDemo ? undefined : forecastFor(data,parameter)} threshold={thresholdFor(data,parameter)} loading={historyLoading || (!DEMO && historyKey !== `${pondId}/${parameter}/${range}`)} error={historyError} window={chartWindow} onRetry={reload}/>
         <div className="right-column">
-          <section className="panel support-panel"><div className="support-kicker"><span className="support-icon"><Icon name="bolt" size={18}/></span><strong>AI Decision Support</strong><Badge tone="soft">{data.predictions.some(f=>f.predictionStatus==='valid' && (DEMO || (f.targetAt && new Date(f.targetAt).getTime()>Date.now()))) ? 'Rule-based + AI' : 'Rule-based · AI unavailable'}</Badge></div>
-            <h2>{showRisk ? 'Re-check DO & prepare aeration' : 'Review water quality status'}</h2>
-            <ul className="support-reasons">{showRisk ? <><li>{validPredictedRisk ? `Projected DO drops to ${safeNumber(predictionDo.predictedValue)} mg/L within ${predictionDo.horizonMinutes} minutes.` : 'An active water-quality alert requires review.'}</li><li>{postTreatmentRisk?.reason||'Verify the measured value and assess the need for aeration.'}</li></>:<><li>{data.recommendations[0]?.description || 'No decision-support recommendation currently available.'}</li><li>Operational actions require manual confirmation.</li></>}</ul>
-            <div className="support-buttons"><ActionButton className="btn-primary" icon="bolt-white" disabled={!canControl || pending || reportState==='on'} onClick={()=>open('authorize',{target:'on'})}>Log Decision &amp; Activate Aerator</ActionButton><ActionButton className="btn-secondary" disabled={!pondId || (!DEMO && role!=='manager')} onClick={()=>open('field')}>Assign Field Check</ActionButton></div>
+          <section className="panel support-panel"><div className="support-kicker"><span className="support-icon"><Icon name="bolt" size={18}/></span><strong>AI Decision Support</strong><Badge tone="soft">{!hybridDemo && data.predictions.some(f=>f.predictionStatus==='valid' && (DEMO || (f.targetAt && new Date(f.targetAt).getTime()>Date.now()))) ? 'Rule-based + AI' : 'Rule-based · AI unavailable'}</Badge></div>
+            <h2>{hybridDemo ? 'Demonstration only' : showRisk ? 'Re-check DO & prepare aeration' : 'Review water quality status'}</h2>
+            <ul className="support-reasons">{hybridDemo ? <><li>DO values and threshold events are synthetic.</li><li>No operational DO recommendation or aeration action is available.</li></> : showRisk ? <><li>{validPredictedRisk ? `Projected DO drops to ${safeNumber(predictionDo.predictedValue)} mg/L within ${predictionDo.horizonMinutes} minutes.` : 'An active water-quality alert requires review.'}</li><li>{postTreatmentRisk?.reason||'Verify the measured value and assess the need for aeration.'}</li></>:<><li>{data.recommendations[0]?.description || 'No decision-support recommendation currently available.'}</li><li>Operational actions require manual confirmation.</li></>}</ul>
+            <div className="support-buttons"><ActionButton className="btn-primary" icon="bolt-white" disabled={!canControl || pending || reportState==='on'} onClick={()=>open('authorize',{target:'on'})}>Log Decision &amp; Activate Aerator</ActionButton><ActionButton className="btn-secondary" disabled={hybridDemo || !pondId || (!DEMO && role!=='manager')} onClick={()=>open('field')}>Assign Field Check</ActionButton></div>
           </section>
           <section className="panel aerator-panel"><div className="aerator-heading"><span className="aerator-icon"><Icon name="power" size={18}/></span><div><h2>Aerator {AERATOR_ID}</h2><small>Last updated: {formatWib(data.aerator?.lastReportedAt, {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})} WIB</small></div><Badge tone={aeratorConnected?'success':'neutral'}>{aeratorConnectionLabel}</Badge></div>
             <div className="aerator-state"><div><strong>Current State</strong><Badge tone={reportState==='unknown'?'neutral':data.aerator?.physicalStateVerified?(reportState==='on'?'success':'neutral'):'warning'} dot={false}>{reportState==='unknown'?'Unknown':`${reportState.toUpperCase()} · ${data.aerator?.physicalStateVerified?'Verified':'Unverified'}`}</Badge><small><Icon name="lock" size={12}/> Manual confirmation required</small></div>{reportState==='unknown' ? <button type="button" className="btn btn-secondary aerator-target" disabled={!canControl || pending} onClick={()=>open('command-target')}>Set state</button> : <button className={`switch ${reportState==='on'?'is-on':''}`} role="switch" aria-checked={reportState==='on'} aria-label="Request aerator state change" disabled={!canControl || pending} onClick={()=>open('authorize',{target:reportState==='on'?'off':'on'})}><span/></button>}</div>

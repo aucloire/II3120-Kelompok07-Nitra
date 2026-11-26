@@ -18,7 +18,6 @@ struct Calibration {
     Reference a;
     Reference b;
 };
-enum class Parameter { DO, PH };
 
 inline bool inRange(double value, double low, double high) {
     return std::isfinite(value) && value >= low && value <= high;
@@ -32,28 +31,25 @@ inline Value temperature(double raw, bool verified, double offset) {
     return inRange(corrected, -5, 60) ? Value{true, corrected} : missing();
 }
 
-inline bool calibrationValid(const Calibration& c, Parameter p, double tolerance) {
-    const double maximum = p == Parameter::PH ? 14.0 : 40.0;
-    const double minDelta = p == Parameter::PH ? 2.0 : 1.0;
+inline bool calibrationValid(const Calibration& c, double tolerance) {
     if (!c.enabled || !inRange(tolerance, 0, 2) ||
         !inRange(c.a.mv, 0, 3000) || !inRange(c.b.mv, 0, 3000) ||
-        !inRange(c.a.value, 0, maximum) || !inRange(c.b.value, 0, maximum) ||
+        !inRange(c.a.value, 0, 14) || !inRange(c.b.value, 0, 14) ||
         !inRange(c.a.tempC, 0, 40) || !inRange(c.b.tempC, 0, 40) ||
-        std::abs(c.b.mv - c.a.mv) < 50 || std::abs(c.b.value - c.a.value) < minDelta ||
+        std::abs(c.b.mv - c.a.mv) < 50 || std::abs(c.b.value - c.a.value) < 2.0 ||
         std::abs(c.b.tempC - c.a.tempC) > tolerance) return false;
-    const double slope = (c.b.value - c.a.value) / (c.b.mv - c.a.mv);
-    return p == Parameter::PH ? slope < 0 : slope > 0;
+    return true;
 }
 
-inline Value convert(double mv, Value temp, const Calibration& c, Parameter p, double tolerance) {
-    if (!temp.available || !calibrationValid(c, p, tolerance) ||
+inline Value convert(double mv, Value temp, const Calibration& c, double tolerance) {
+    if (!temp.available || !calibrationValid(c, tolerance) ||
         !inRange(mv, 0, 3000) || !inRange(temp.value, 0, 40) ||
         std::abs(temp.value - c.a.tempC) > tolerance ||
         std::abs(temp.value - c.b.tempC) > tolerance) return missing();
     const double ratio = (mv - c.a.mv) / (c.b.mv - c.a.mv);
     if (!inRange(ratio, 0, 1)) return missing();
     const double value = c.a.value + ratio * (c.b.value - c.a.value);
-    return inRange(value, 0, p == Parameter::PH ? 14 : 40) ? Value{true, value} : missing();
+    return inRange(value, 0, 14) ? Value{true, value} : missing();
 }
 
 inline bool validIdentity(const std::string& id) {
@@ -90,10 +86,9 @@ inline void append(std::string& rows, const char* code, Value v, const char* uni
 }
 
 inline std::string payload(const std::string& device, const std::string& utc,
-                           Value oxygen, Value ph, Value temp) {
+                           Value ph, Value temp) {
     if (!validIdentity(device) || !utcFormat(utc)) return {};
     std::string rows;
-    append(rows, "DO", oxygen, "\"mg/L\"", 0, 40);
     append(rows, "PH", ph, "null", 0, 14);
     append(rows, "TEMPERATURE", temp, "\"\xC2\xB0" "C\"", -5, 60);
     if (rows.empty()) return {};
