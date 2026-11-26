@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 915" role="img" aria-label="Nitrá | Firmware workflow">
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#397b80"/></marker></defs>
+<rect width="900" height="915" rx="18" fill="#f6faf9"/>
+<text x="30" y="38" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#173e46" text-anchor="start">Nitrá | Firmware workflow</text>
+<text x="30" y="64" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#4c6870" text-anchor="start">Preview, eligibility gates and REST telemetry</text>
+<rect x="235" y="90" width="430" height="75" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="450.0" y="117" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Boot and preview</text>
+<text x="450.0" y="138" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Initialize I2C / 1-Wire; publication off by default</text>
+<polyline points="450,165 450,192" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="235" y="192" width="430" height="75" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="450.0" y="219" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Read actual sensors</text>
+<text x="450.0" y="240" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">DS18B20 + stable ADS1115 voltages</text>
+<polyline points="450,267 450,294" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="235" y="294" width="430" height="90" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="450.0" y="321" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Apply local calibration gates</text>
+<text x="450.0" y="342" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Reject unverified, invalid or out-of-interval values</text>
+<text x="450.0" y="362" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Temperature required for DO and pH</text>
+<polyline points="450,384 450,413" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="235" y="413" width="430" height="90" rx="10" fill="#fff9e8" stroke="#d0ae70" stroke-width="1.6"/>
+<text x="450.0" y="440" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Publication eligible?</text>
+<text x="450.0" y="461" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Enabled · interval due · Wi-Fi · NTP</text>
+<text x="450.0" y="481" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">At least one available measurement</text>
+<polyline points="235,458 65,458 65,564 170,564" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="142" y="447" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#173e46" text-anchor="middle">No</text>
+<rect x="170" y="526" width="230" height="86" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="285.0" y="553" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Preview only</text>
+<text x="285.0" y="574" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Log unavailable / wait</text>
+<polyline points="665,458 827,458 827,526" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="748" y="447" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#173e46" text-anchor="middle">Yes</text>
+<rect x="550" y="526" width="320" height="86" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="710.0" y="553" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">POST telemetry</text>
+<text x="710.0" y="574" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Actual capture timestamp</text>
+<text x="710.0" y="594" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">No salinity; no automatic retry</text>
+<polyline points="710,612 710,641" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="550" y="641" width="320" height="82" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="710.0" y="668" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Inspect server response</text>
+<text x="710.0" y="689" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">HTTP status + validationStatus</text>
+<polyline points="285,612 285,756 450,756 450,781" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="710,723 710,756 450,756" fill="none" stroke="#397b80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="235" y="781" width="430" height="76" rx="10" fill="#ffffff" stroke="#a9c9c6" stroke-width="1.6"/>
+<text x="450.0" y="808" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#173e46" text-anchor="middle">Next acquisition</text>
+<text x="450.0" y="829" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#173e46" text-anchor="middle">Repeat preview and scheduled publication</text>
+<text x="30" y="890" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#4c6870" text-anchor="start">No eligible value is replaced by synthetic data; stale values expire in the backend.</text>
+</svg>

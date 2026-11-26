@@ -1,9 +1,7 @@
-# Nitrá — ESP32 (opsional)
+# Nitrá | ESP32 devices
 
-Integrasikan hanya setelah simulator dan backend ingestion teruji. Firmware yang benar-benar membaca sensor fisik harus mengirim `sourceType=iot` dengan `deviceId` terdaftar (contoh seed: `SEN-001`), bukan `sourceIdentifier`.
+The ESP32 module provides two distinct environments. The [physical device](physical/README.md) acquires actual DO, pH and temperature from hardware and communicates with the existing REST API. The [Wokwi device](wokwi/README.md) uses virtual inputs for software development only. Its output remains simulation data.
 
-Dokumentasikan jenis sensor, pin, koneksi, protokol, kalibrasi, timestamp, Wi-Fi, serta status setiap parameter yang benar-benar diukur. Parameter yang tidak memiliki sensor nyata **jangan** disamarkan sebagai pembacaan fisik.
+The physical reference implementation uses an ADS1115 external ADC, which replaces the earlier direct analog GPIO concept. See the [physical wiring diagram](physical/diagrams/wiring.svg), [hardware and operation guide](physical/README.md), and [testing protocol](physical/TESTING.md). Hardware assembly and calibration have not yet been verified.
 
-Wokwi/ESP32 simulasi bukan pengukuran sensor fisik; sertakan label sumber sesuai jenis data. Backend development hanya bind ke localhost dan tidak dapat diakses oleh ESP32 di jaringan lain tanpa penyiapan konektivitas dan keamanan yang sesuai. Jangan mengekspos API/key mentah ke internet.
-
-Aerator Control saat ini hanya mengantre command; tidak ada acknowledgement controller atau bukti motor menyala. Jangan membangun aktuasi otomatis berdasarkan hasil AI.
+The [original concept](physical-concept/README.md) remains an architectural record. It is not the wiring guide for the three-parameter firmware. Neither implementation establishes physical aerator execution or enables automatic aeration.

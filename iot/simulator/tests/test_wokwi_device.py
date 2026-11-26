@@ -65,8 +65,12 @@ class WokwiDeviceContractTests(unittest.TestCase):
         concept = BASE.parent / "physical-concept"
         self.assertTrue((concept / "architecture.svg").is_file())
         instructions = (concept / "README.md").read_text(encoding="utf-8")
-        for required in ("DO", "pH", "EC", "kalibrasi", "belum dirakit"):
+        for required in ("DO", "pH", "EC", "calibration", "historical reference material"):
             self.assertIn(required, instructions)
+        self.assertIn("No enclosure rating, sensor accuracy or physical assembly has been verified", instructions)
+        for target in ("../physical/README.md", "../physical/diagrams/wiring.svg"):
+            self.assertIn(f"]({target})", instructions)
+            self.assertTrue((concept / target).is_file())
 
     def test_wiring_references_all_real_part_ids(self):
         for edge in self.diagram["connections"]:
