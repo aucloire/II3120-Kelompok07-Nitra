@@ -33,6 +33,8 @@ export default function Notifications({ role, ponds, onOpenPond, onOpenTreatment
   const [filter, setFilter] = useState('all');
   const [feed, setFeed] = useState(EMPTY);
   const [activity, setActivity] = useState(EMPTY);
+  const [activityKind, setActivityKind] = useState(null);
+  const list = useRef(null);
   const [error, setError] = useState('');
   const [activityError, setActivityError] = useState('');
   const [writeError, setWriteError] = useState('');
@@ -67,6 +69,7 @@ export default function Notifications({ role, ponds, onOpenPond, onOpenTreatment
 
   useEffect(() => {
     if (!activityMode) return;
+    setActivityKind(filter);
     setActivity(EMPTY); setActivityReady(false); setActivityError('');
     const controller = new AbortController();
     let timer;
@@ -116,11 +119,13 @@ export default function Notifications({ role, ponds, onOpenPond, onOpenTreatment
     if (item.kind === 'treatment') onOpenTreatment(item.pondId, item.actionId);
     else onOpenPond(item.pondId);
   };
-  const current = activityMode ? activity : feed;
+  const matchesActivity = activityKind === filter;
+  const current = activityMode ? (matchesActivity ? activity : EMPTY) : feed;
   const visible = filter === 'unread' ? current.notifications.filter(item => !item.read) : current.notifications;
   const unread = visible.filter(item => !item.read).map(item => item.notificationId);
-  const currentError = activityMode ? activityError : error;
-  const loaded = activityMode ? activityReady : ready;
+  const currentError = activityMode ? (matchesActivity ? activityError : '') : error;
+  const loaded = activityMode ? matchesActivity && activityReady : ready;
+  useEffect(() => { if (list.current) list.current.scrollTop = 0; }, [filter]);
 
   return <>
     <button ref={bell} type="button" className="btn notification-trigger" aria-label={`Notifications${ready ? `, ${feed.unreadCount} unread recent events` : ', status unavailable'}`} title="Notifications" aria-expanded={open} onClick={() => {setFilter('all'); setOpen(true); setRefresh(value => value + 1);}}>
@@ -130,7 +135,7 @@ export default function Notifications({ role, ponds, onOpenPond, onOpenTreatment
       <div className="notification-tabs" role="group" aria-label="Filter notifications">{[['all', 'All'], ['unread', 'Unread'], ['treatment', role === 'operator' ? 'Assignments' : 'Treatments'], ...(role === 'manager' ? [['command', 'Aerator activity']] : [])].map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div>
       <div className="notification-toolbar"><span>{loaded ? `${current.unreadCount} unread · Latest ${current.limit} events` : 'Loading events…'}</span><IconButton label="Refresh notifications" disabled={busy} onClick={() => setRefresh(value => value + 1)}/></div>
       {currentError && <p className="form-error" role="alert">Unable to refresh: {currentError}</p>}{writeError && <p className="form-error" role="alert">{writeError}</p>}
-      <div className="notification-list">{visible.map(item => <NotificationItem key={item.notificationId} item={item} busy={busy} activate={activate} canOpenPond={ponds.some(pond => pond.pondId === item.pondId)}/>)}{loaded && !visible.length && <p className="notification-empty">{filter === 'unread' ? 'You are all caught up.' : 'No events recorded yet.'}</p>}</div>
+      <div ref={list} className="notification-list" aria-busy={!loaded && !currentError}>{visible.map(item => <NotificationItem key={item.notificationId} item={item} busy={busy} activate={activate} canOpenPond={ponds.some(pond => pond.pondId === item.pondId)}/>)}{!loaded && !currentError && <p className="notification-empty" role="status">Loading events…</p>}{loaded && !visible.length && <p className="notification-empty">{filter === 'unread' ? 'You are all caught up.' : 'No events recorded yet.'}</p>}</div>
     </Modal>}
   </>;
 }

@@ -123,12 +123,29 @@ function ModalBody({ modal, close, pending, problem, onAuthorize, onDemoStatus, 
   return null;
 }
 
+function readDashboardPreference(userId) {
+  if (!userId) return {};
+  try { return JSON.parse(localStorage.getItem(`nitra:dashboard:${userId}`)) || {}; }
+  catch { return {}; }
+}
+
 export default function App({ identity, onLogout, onInvitations } = {}) {
   const [ponds, setPonds] = useState(DEMO ? demoPonds : []);
   const [pondId, setPondId] = useState(DEMO ? 'P001' : null);
   const [snapshot, setData] = useState(DEMO ? makeDemoData() : INITIAL);
-  const [range, setRange] = useState('6H');
-  const [parameter, setParameter] = useState('DO');
+  const [range, setRange] = useState(() => {
+    const saved = readDashboardPreference(identity?.userId).range;
+    return ['6H', '24H', '7D'].includes(saved) ? saved : '6H';
+  });
+  const [parameter, setParameter] = useState(() => {
+    const saved = readDashboardPreference(identity?.userId).parameter;
+    return CODES.includes(saved) ? saved : 'DO';
+  });
+  useEffect(() => {
+    if (DEMO || !identity?.userId || !pondId || !ponds.some(p => p.pondId === pondId)) return;
+    try { localStorage.setItem(`nitra:dashboard:${identity.userId}`, JSON.stringify({ pondId, range, parameter })); }
+    catch { /* Storage may be disabled. */ }
+  }, [identity?.userId, pondId, ponds, range, parameter]);
   const [loading, setLoading] = useState(!DEMO);
   const [error, setError] = useState(null);
   const [historyError, setHistoryError] = useState(null);
@@ -170,7 +187,11 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
         if (controller.signal.aborted) return;
         setPonds(pondList.ponds || []);
         setRole(identity?.role || null);
-        setPondId(current => (pondList.ponds||[]).some(p=>p.pondId===current)?current:(pondList.ponds?.[0]?.pondId||null));
+        setPondId(current => {
+          const available = pondList.ponds || [];
+          const preferred = readDashboardPreference(identity?.userId).pondId;
+          return [current, preferred].find(id => available.some(p => p.pondId === id)) || available[0]?.pondId || null;
+        });
         if (!pondList.ponds?.length) setLoading(false);
         setError(null);
       } catch (err) { if (!controller.signal.aborted) {setError(err.message);setLoading(false);} }

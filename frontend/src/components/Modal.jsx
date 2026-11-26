@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from './Icons';
 
 export function useDismissGuard(onClose, dirty, blocked) {
@@ -57,7 +58,7 @@ export default function Modal({ title, detail, children, onClose, footer, classN
     }
   }, [confirming]);
 
-  return <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return createPortal(<div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={confirming ? 'Discard unsaved changes?' : title} className={`modal ${className}`}>
       <div className="modal-titlebar"><h2>{confirming ? 'Discard unsaved changes?' : title}</h2><button type="button" className="icon-button modal-x" aria-label="Close dialog" onClick={onClose}><Icon name="x"/></button></div>
       <div hidden={confirming}>
@@ -67,7 +68,7 @@ export default function Modal({ title, detail, children, onClose, footer, classN
       </div>
       {confirmation && <><div className="modal-content"><p role="status">Unsaved input will be lost. Changes or readings already saved will remain recorded.</p></div><div className="modal-footer"><button ref={keepButton} type="button" className="btn btn-primary" onClick={confirmation.keep}>Keep editing</button><ActionButton className="btn-secondary" onClick={confirmation.discard}>Discard changes</ActionButton></div></>}
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 export function ActionButton({ children, onClick, disabled, className = '', icon }) {
