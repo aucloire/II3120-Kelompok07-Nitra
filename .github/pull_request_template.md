@@ -1,16 +1,16 @@
-## Terkait requirement / proses D2
+## Related requirements and service operations
 - TR-Fxx / TR-Nxx:
-- OP04 atau OP05:
-- Endpoint existing (jika ada):
+- OP04 or OP05:
+- Existing endpoint (if applicable):
 
-## Perubahan
+## Changes
 
-## Pengujian
-- [ ] Unit test
-- [ ] Integrasi/API test
-- [ ] Tidak mengklaim simulasi sebagai sensor aktual
-- [ ] Evidence tersimpan atau dirujuk
+## Verification
+- [ ] Unit tests
+- [ ] Integration and API tests
+- [ ] Synthetic data is not presented as physical sensor data
+- [ ] Test evidence is saved or referenced
 
-## Checklist keamanan
-- [ ] Tidak ada secrets/dataset sensitif
-- [ ] Perubahan kendali aerator tidak dipicu otomatis oleh AI
+## Security checklist
+- [ ] No secrets or sensitive datasets are included
+- [ ] AI does not automatically issue aerator commands

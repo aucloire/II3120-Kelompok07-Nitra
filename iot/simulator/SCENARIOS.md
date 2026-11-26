@@ -1,10 +1,10 @@
-# Nitrá — Scenario-Based Telemetry Simulator v2
+# Nitrá scenario-based telemetry simulator
 
-Modul: `python -m iot.simulator.scenarios`. Ini **sumber simulasi** untuk presentasi dan pengujian kontrak, bukan data sensor fisik, bukan data latih/ground truth, dan bukan bukti akurasi model AI. Skenario adalah kurva heuristik demonstrasi, **bukan model dinamika oksigen atau aerasi terkalibrasi**. Simulator lama `send_readings.py` tetap tersedia dan tidak diubah.
+`python -m iot.simulator.scenarios` provides heuristic synthetic curves for visualization and contract testing. These curves are not physical sensor observations, training labels, ground truth, evidence of model accuracy, or a calibrated oxygen/aeration model. The [HTTP simulator](README.md) is also available. For a live AI demonstration with correctly spaced stored readings, use the [integrated scenario runner](../../ai/demo/README.md).
 
-## Preview: demo 3 jam dalam beberapa detik, tanpa POST
+## Offline preview
 
-Dari root repository:
+Generate a three-hour illustrative curve without sending POST requests. From the repository root:
 
 ```powershell
 python -m iot.simulator.scenarios `
@@ -12,7 +12,7 @@ python -m iot.simulator.scenarios `
   --count 37 --cadence-minutes 5 `
   --output ai/artifacts/forecasting/scenario-oxygen-decline.json
 
-# Lihat DO awal sampai akhir (PowerShell)
+# Inspect DO from the beginning to the end of the preview.
 $demo = Get-Content ai/artifacts/forecasting/scenario-oxygen-decline.json -Raw | ConvertFrom-Json
 $demo.samples | ForEach-Object {
   $sample = $_
@@ -21,24 +21,26 @@ $demo.samples | ForEach-Object {
 } | Format-Table
 ```
 
-Preview memberi tepat 37 titik sintetis setiap 5 menit, berakhir pada slot UTC terkini. File JSON diberi `synthetic: true`, `replayOnly: true`, dan `sourceType: simulation`. Preview boleh dipakai membuat grafik D3, tetapi **bukan riwayat sensor yang pernah terjadi**. File output di `ai/artifacts/` diabaikan oleh Git. Pilihan cadence preview: `5` atau `60` menit; `--as-of` opsional menerima ISO 8601 *dengan offset*, khusus preview. Tidak ada resampling, inferensi AI, atau HTTP.
+Preview generates exactly 37 synthetic points on a five-minute grid ending at the current UTC slot. The JSON includes `synthetic: true`, `replayOnly: true`, and `sourceType: simulation`. It can illustrate the scenario, but it is not an observed sensor history. Generated output under `ai/artifacts/` is ignored by Git. Supported preview cadences are 5 and 60 minutes. The optional `--as-of` accepts an ISO 8601 timestamp with an offset for preview only. Preview performs no resampling, inference, or HTTP requests.
 
-## Skenario
+## Available scenarios
 
-| `--scenario` | Yang divisualisasikan | Catatan kualitas data |
+| `--scenario` | Illustrated behavior | Interpretation |
 |---|---|---|
-| `stable` | fluktuasi DO, pH, suhu, salinitas kecil | baseline demo, bukan jaminan kualitas air |
-| `oxygen_decline` | DO ~6.6 → ~2.5 dalam 37 titik; suhu naik perlahan | risiko hipotetis, bukan batas biologis |
-| `oxygen_recovery` | DO ~2.5 → ~6.2 | kurva ilustrasi, **tidak** berarti aerator benar-benar diaktifkan |
-| `sensor_dropout` | DO sengaja hilang pada sebagian pembacaan; parameter lain tetap ada | jangan ubah data hilang menjadi nol |
-| `sensor_flatline` | DO tepat 5.08 konstan | contoh anomali alat, tidak boleh otomatis dianggap aman |
-| `sensor_out_of_range` | satu DO bernilai -1 | backend seharusnya menyimpan batch sebagai `invalid` |
+| `stable` | Small DO, pH, temperature and salinity fluctuations | Illustrative baseline, not proof of safe water quality |
+| `oxygen_decline` | DO approximately 6.6 to 2.5 across 37 points, with slowly rising temperature | Hypothetical risk, not a validated biological limit |
+| `oxygen_recovery` | DO approximately 2.5 to 6.2 | Illustrative recovery, not evidence of aerator operation |
+| `sensor_dropout` | DO omitted from some readings while other parameters remain present | Missing data must not be treated as zero |
+| `sensor_flatline` | DO fixed at exactly 5.08 | Illustrative anomaly, not proof of safe conditions |
+| `sensor_out_of_range` | One DO value of -1 | The backend should mark the reading invalid |
 
-Nilai dibuat deterministik berdasarkan urutan sampel dan jumlah sampel. Perbedaan cadence (`5` versus `60`) **mengubah timestamp saja**, bukan mengkalibrasi kurva proses fisik. `sensor_dropout` tetap menghasilkan payload dengan pengukuran pH, suhu, dan salinitas yang valid.
+Values are deterministic functions of sample index and sample count. Changing the cadence changes timestamps only, not the calibration of a physical process. The dropout scenario still produces valid pH, temperature and salinity inputs.
 
-## Mengirim realtime ke backend development (opsional)
+## Optional live HTTP regression
 
-`--send` mengaktifkan HTTP POST secara **eksplisit**. Ia selalu memakai waktu pengukuran sekarang, tidak mengirim timestamp historis dari preview. Parameter interval pengiriman adalah *waktu sungguhan dalam detik*. Contoh (setelah mengatur `NITRA_SIMULATION_API_KEY` sesuai `iot/simulator/README.md`):
+Prepare an isolated local regression database using the [HTTP simulator setup](README.md). Do not target the active integrated AI P001 history or P-HYBRID. The example source `SIM-001` is not the integrated scenario source `SIM-DEMO-001`.
+
+`--send` explicitly enables HTTP POST. It uses actual current timestamps rather than the historical preview timestamps. The sending interval is real seconds. Configure `NITRA_SIMULATION_API_KEY` as described in the [HTTP simulator guide](README.md), then run:
 
 ```powershell
 python -m iot.simulator.scenarios --send `
@@ -46,6 +48,10 @@ python -m iot.simulator.scenarios --send `
   --count 3 --interval-seconds 2
 ```
 
-**Tiga sampel berjarak dua detik bukan deret 5-menit** dan akan ditolak quality preflight untuk cadence lima menit. Demo cepat sebaiknya memakai mode preview untuk visualisasi skenario dan demo HTTP terpisah untuk memperlihatkan ingestion. Jika ingin 37 pengukuran 5-menit nyata, perlu ~3 jam waktu berjalan; jangan memberi timestamp palsu untuk memaksa preflight ready. Mode `--send` hanya ke localhost development; status HTTP 201 tetap diperiksa melalui `validationStatus`. Tidak ada retry setelah timeout ambigu.
+Three samples two seconds apart are not a five-minute time series and will fail a five-minute quality preflight. Use preview for quick visualization and an isolated HTTP test for ingestion. Collecting 37 real five-minute samples requires approximately three hours. Never falsify timestamps to make preflight pass. Live sending is restricted to localhost development. Check `validationStatus` even on HTTP 201. The sender does not retry an ambiguous timeout.
 
-Untuk mengecek seluruh skenario tanpa backend: `python -m unittest discover -s iot/simulator/tests -v`.
+## Testing
+
+```powershell
+python -m unittest discover -s iot/simulator/tests -v
+```

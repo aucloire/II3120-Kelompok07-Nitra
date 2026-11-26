@@ -1,8 +1,10 @@
 # Nitrá | Internet of Things
 
-The IoT module connects water-quality measurements to Nitrá's aquaculture monitoring service. A physical ESP32 reads pH and water temperature, timestamps the observations, and transmits them to FastAPI over a private Wi-Fi network. A separate Python publisher replays a fixed synthetic dissolved oxygen (DO) dataset into the dedicated demonstration pond. The backend validates, stores and evaluates the readings; the dashboard displays their source, status and history.
+The IoT module connects water-quality measurements to Nitrá's aquaculture monitoring service. The physical ESP32 reference implementation is designed to acquire pH and water temperature and transmit timestamped observations to FastAPI over a private Wi-Fi network. A separate Python publisher replays synthetic dissolved oxygen (DO) into the dedicated hybrid pond. The backend validates, stores and evaluates readings, and the dashboard displays their source, status and history.
 
-**Implementation status:** firmware and reference circuit are provided; the hardware has not been assembled, calibrated or tested. The prototype is a supervised freshwater bench demonstration, not a validated brackish-water monitoring instrument. DO is synthetic, never a sensor observation. Salinity is outside the physical prototype scope and remains unavailable. The firmware never generates replacement readings or operates an aerator.
+**Start with the [integrated software demonstration](../ai/demo/README.md) if the hardware is not assembled.** P001 uses synthetic DO, pH and temperature from `SIM-DEMO-001`. P-HYBRID is reserved for the physical ESP32 and synthetic DO publisher. The legacy HTTP and Wokwi simulators are for isolated regression testing, not for populating either active demonstration history.
+
+**Implementation status:** firmware and reference circuit are provided. The hardware has not been assembled, calibrated or tested. The prototype is a supervised freshwater bench demonstration, not a validated brackish-water monitoring instrument. DO is synthetic, never a sensor observation. Salinity is outside the physical prototype scope and remains unavailable. The firmware never generates replacement readings or operates an aerator.
 
 ![Nitrá physical IoT architecture](esp32/physical/diagrams/architecture.svg)
 
@@ -20,7 +22,7 @@ The IoT module connects water-quality measurements to Nitrá's aquaculture monit
 
 ## Physical devices and operation
 
-The reference configuration uses an ESP32 DevKit with an ADS1115 ADC, a PH-4502C conditioning module with E-201C electrode, voltage conditioning and a waterproof DS18B20. An external ADC acquires the conditioned pH signal; the DS18B20 communicates over 1-Wire. The ESP32 publishes only enabled, locally checked measurements, using its NTP-synchronized clock. Unavailable parameters are omitted rather than replaced with constants or simulation.
+The reference configuration uses an ESP32 DevKit with an ADS1115 ADC, a PH-4502C conditioning module with E-201C electrode, voltage conditioning and a waterproof DS18B20. An external ADC acquires the conditioned pH signal. The DS18B20 communicates over 1-Wire. The ESP32 publishes only enabled, locally checked measurements, using its NTP-synchronized clock. Unavailable parameters are omitted rather than replaced with constants or simulation.
 
 ![ESP32 pin configuration](esp32/physical/diagrams/wiring.svg)
 
@@ -41,7 +43,7 @@ The [physical implementation guide](esp32/physical/README.md) includes the bill 
 | Temperature | `TEMPERATURE`, `°C` |
 | Salinity | Not published by the physical node |
 
-The backend accepts one to four distinct parameters; the physical node submits at most two. HTTP `201` means the request was stored, not necessarily that it is valid. Check `validationStatus`. Physical provenance and calibration require independent evidence even for a valid response. Source identifiers for simulation and manual input must not be substituted for registered physical device identity. See the [integration contract](../docs/integration-contracts.md).
+The backend accepts one to four distinct parameters. The physical node submits at most two. HTTP `201` means the request was stored, not necessarily that it is valid. Check `validationStatus`. Physical provenance and calibration require independent evidence even for a valid response. Source identifiers for simulation and manual input must not be substituted for registered physical device identity. See the [integration contract](../docs/integration-contracts.md).
 
 ## Telemetry quality inspection
 
@@ -70,7 +72,7 @@ foreach ($parameter in @('PH', 'TEMPERATURE')) {
 Remove-Item Env:NITRA_MONITORING_TOKEN
 ```
 
-The 60-minute cadence is also supported with `--interval-minutes 60 --max-age-minutes 75`; the history window must match the actual device cadence. A short demonstration interval does not satisfy either cadence. `ALL` includes salinity, which is not measured here. The quality inspection uses at most 100 readings per parameter, checks six consecutive recent values and requires contextual history. Missing, stale, mixed-source, inconsistent or suspicious input can remain degraded or unavailable. Even a structurally ready history does not establish calibration, deployment eligibility or an operational prediction. The research AI model is not automatically enabled by physical telemetry.
+The 60-minute cadence is also supported with `--interval-minutes 60 --max-age-minutes 75`. The history window must match the actual device cadence. A short demonstration interval does not satisfy either cadence. `ALL` includes salinity, which is not measured here. The quality inspection uses at most 100 readings per parameter, checks six consecutive recent values and requires contextual history. Missing, stale, mixed-source, inconsistent or suspicious input can remain degraded or unavailable. Even a structurally ready history does not establish calibration, deployment eligibility or an operational prediction. The research AI model is not automatically enabled by physical telemetry.
 
 ## Verification
 
@@ -86,9 +88,9 @@ See [testing and evidence](esp32/physical/TESTING.md) for commands, expected res
 
 ## Synthetic DO demonstration
 
-The [DO dataset and replay guide](simulator/DO_REPLAY.md) describes the 37-point synthetic time series and local publisher. The physical node and the publisher use separate identities and keys in the existing Docker environment; the dedicated `P-HYBRID` pond isolates their history from earlier simulator runs. Only the DO publisher is permitted to send synthetic measurements to this pond. The general four-parameter simulator and Wokwi remain available for regression testing elsewhere, not for the hybrid demonstration.
+The [DO dataset and replay guide](simulator/DO_REPLAY.md) describes the 37-point synthetic time series and local publisher. The physical node and the publisher use separate identities and keys in the existing Docker environment. The dedicated `P-HYBRID` pond isolates their history from earlier simulator runs. Only the DO publisher is permitted to send synthetic measurements to this pond. The general four-parameter simulator and Wokwi remain available for regression testing elsewhere, not for the hybrid demonstration.
 
-Use the existing manager/operator accounts. Salinity and TDS are excluded; no dummy values are inserted. Synthetic DO threshold events are demonstration evidence only and do not generate operational aeration recommendations. No prediction eligibility checks are bypassed.
+Use the existing manager/operator accounts. Salinity and TDS are excluded. No dummy values are inserted. Synthetic DO threshold events are demonstration evidence only and do not generate operational aeration recommendations. No prediction eligibility checks are bypassed.
 
 ## Limitations
 

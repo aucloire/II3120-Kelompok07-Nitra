@@ -1,8 +1,13 @@
-# Nitrá | IoT environments
+# Nitrá IoT environments
 
-- Physical ESP32: pH and temperature acquisition through actual probes, a registered device identity and the existing ingestion API. See the [physical device guide](../iot/esp32/physical/README.md) for the reference circuit and calibration conditions. Physical verification remains required.
-- [DO dataset replay](../iot/simulator/DO_REPLAY.md): fixed synthetic DO observations for the dedicated development pond; no physical sensing or operational forecasts.
-- Python HTTP simulator: synthetic inputs for API regression testing; it does not demonstrate hardware.
-- Wokwi: virtual sensor signals and optional local relay for development. It cannot establish physical sensing or calibration.
+Choose the environment that matches the verification objective. Do not combine sources in an active forecasting history.
 
-The hybrid demonstration uses the ESP32 directly on a private development network and a separate local DO publisher in the existing Docker environment. Salinity is not measured and must remain unavailable. The existing Wokwi public gateway cannot access localhost; its private gateway is relevant only for virtual development. Never expose a development API or raw device keys to the internet.
+| Environment | Purpose | Boundary |
+|---|---|---|
+| [Integrated software demonstration](../ai/demo/README.md) | `P001`, with synthetic DO, pH and temperature from `SIM-DEMO-001`, trained demonstration models and the software aerator controller | No physical sensor or actuator claim |
+| [Physical ESP32](../iot/esp32/physical/README.md) | `P-HYBRID`, with pH and temperature through `SEN-HYBRID-001` on a private development network | Reference firmware and circuit provided. Assembly, calibration and hardware acceptance remain required |
+| [DO dataset replay](../iot/simulator/DO_REPLAY.md) | Synthetic DO from `SIM-DO-001` in `P-HYBRID` | Accelerated replay is not compatible five-minute model history. No physical DO sensing |
+| [HTTP telemetry simulator](../iot/simulator/README.md) | API regression with synthetic inputs | Use an isolated development database, not the active AI demonstration history |
+| [Wokwi](../iot/esp32/wokwi/README.md) | Virtual signals, optional local relay | No physical calibration or actuation |
+
+The integrated software demonstration is the entry point before physical assembly. The hybrid configuration is reserved for hardware integration. Salinity remains unavailable in both. The Wokwi public gateway cannot access localhost. Never expose the development API or raw device credentials to the internet.

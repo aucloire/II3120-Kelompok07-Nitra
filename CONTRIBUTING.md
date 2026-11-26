@@ -1,25 +1,29 @@
-# Kontribusi proyek Nitrá
+# Contributing to Nitrá
 
-## Aturan kerja
-- Maintainer/lead developer memegang keputusan akhir perubahan arsitektur dan kontrak API.
-- Contributors bekerja pada branch fitur, **bukan langsung ke `main`**.
-- Penamaan branch yang disarankan: `feat/monitoring`, `feat/dashboard`, `feat/iot`, `feat/ai`, `fix/<isu>`, `docs/<topik>`.
-- Tetapkan owner modul di issue, lalu tinjau perubahan bersama sebelum merge.
-- Jangan menambah endpoint bisnis baru tanpa cocokkan BAB 3.3. Semua prefix API `/api/v1`.
-- Nyatakan asal pembacaan `iot`, `manual`, atau `simulation` secara eksplisit; server harus memverifikasi klaim asal ketika autentikasi dikembangkan.
-- Hasil prediksi tidak memicu perintah aerator; hanya pengelola berwenang dapat mengirimkan perintah.
-- Status HTTP `202 Accepted` bukan bukti status fisik aerator.
-- Jangan menuliskan hasil pengujian sebelum pengujian benar-benar dilakukan.
+Start with the [project overview](README.md), [architecture](docs/architecture.md), and [integration contracts](docs/integration-contracts.md). For AI or sensor work, use the [AI guide](ai/README.md) or [IoT guide](iot/README.md).
 
-## Definition of Done
-1. Ada requirement dan operasi D2 yang dipetakan.
-2. Pengujian skenario normal dan gagal yang relevan.
-3. API contract sinkron dengan D2 (atau perubahan tercatat lewat ADR).
-4. README/dokumentasi pengoperasian diperbarui.
-5. Tidak ada token, `.env`, data mentah besar, model hasil training, atau bukti sensitif yang masuk Git.
+## Working conventions
 
-## Roles modul (usulan)
-- Lead/DevOps: arsitektur, GitHub settings, Docker, database, backend integration, CI.
-- UI: layout React dan state UI terhadap contract yang disediakan backend.
-- IoT: interface `POST /ponds/{pondId}/readings`, timestamp/sumber data, status koneksi.
-- AI: data audit, temporal validation, predictor per parameter dan metadata kelayakan.
+- Work on a feature branch rather than directly on `main`. Suggested names include `feat/monitoring`, `feat/dashboard`, `feat/iot`, `feat/ai`, `fix/<issue>`, and `docs/<topic>`.
+- Identify the module owner in the issue and review changes together before merging. The maintainer or lead developer approves architecture and API contract changes.
+- Preserve the [business API contract](docs/api-contract/README.md), including the `/api/v1` prefix. Coordinate contract changes before implementing them.
+- Preserve the distinction between `iot`, `manual`, and `simulation` readings. Use the appropriate authenticated source identity.
+- Never turn a forecast into an automatic aerator command. Authorized users must decide whether to act. HTTP `202 Accepted` does not establish physical execution.
+- Record test results only after running the tests. Include the commit, environment, and relevant evidence as described in the [verification guide](docs/test-cases/README.md).
+
+## Definition of done
+
+- Relevant requirements and service operations are identified.
+- Normal and failure scenarios have appropriate tests.
+- API behavior remains consistent with the design contract, or an approved change is documented in an architectural decision record.
+- User-facing setup and operation instructions are updated.
+- No tokens, `.env` files, large raw datasets, trained model artifacts, or sensitive evidence are committed.
+
+## Module responsibilities
+
+| Area | Responsibilities |
+|---|---|
+| Lead / DevOps | Architecture, repository configuration, Docker, database, backend integration, CI |
+| Frontend | React layout and application state using the backend contract |
+| IoT | Monitoring ingestion, source identity, timestamps and device connectivity |
+| AI | Data audit, temporal validation, parameter-specific forecasting, model eligibility metadata |
