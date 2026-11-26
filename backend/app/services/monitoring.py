@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Device, Measurement, Pond, Reading, Threshold
@@ -120,8 +120,17 @@ def list_ponds(db: Session) -> list[dict]:
     ]
 
 
-def get_latest_readings(db: Session, pond_id: str) -> dict:
-    _require_pond(db, pond_id)
+def reading_max_age_minutes() -> int:
+    max_age_minutes = int(os.getenv("NITRA_READING_MAX_AGE_MINUTES", "60"))
+    if not 1 <= max_age_minutes <= 1440:
+        raise ValueError("NITRA_READING_MAX_AGE_MINUTES must be between 1 and 1440")
+    return max_age_minutes
+
+
+def latest_reading_snapshot(
+    db: Session, pond_id: str, max_age_minutes: int
+) -> tuple[list[dict], Decimal | None]:
+    """Read latest values and their bounds together for an already validated pond."""
     rank = func.row_number().over(
         partition_by=Measurement.parameter_code,
         order_by=(Reading.recorded_at.desc(), Reading.received_at.desc(), Measurement.id.desc()),
@@ -140,17 +149,23 @@ def get_latest_readings(db: Session, pond_id: str) -> dict:
         .where(Reading.pond_id == pond_id)
         .subquery()
     )
-    latest = {
-        row["parameter_code"]: row
-        for row in db.execute(select(ranked).where(ranked.c.rank == 1)).mappings()
-    }
-    thresholds = {
-        row.parameter_code: row
-        for row in db.scalars(select(Threshold).where(Threshold.pond_id == pond_id))
-    }
-    max_age_minutes = int(os.getenv("NITRA_READING_MAX_AGE_MINUTES", "60"))
-    if not 1 <= max_age_minutes <= 1440:
-        raise ValueError("NITRA_READING_MAX_AGE_MINUTES must be between 1 and 1440")
+    query = (
+        select(
+            ranked,
+            Threshold.id.label("threshold_id"),
+            Threshold.min_value.label("min_value"),
+            Threshold.max_value.label("max_value"),
+        )
+        .outerjoin(
+            Threshold,
+            and_(
+                Threshold.pond_id == pond_id,
+                Threshold.parameter_code == ranked.c.parameter_code,
+            ),
+        )
+        .where(ranked.c.rank == 1)
+    )
+    latest = {row["parameter_code"]: row for row in db.execute(query).mappings()}
     now = datetime.now(timezone.utc)
     readings = []
     for code, unit in EXPECTED_UNITS.items():
@@ -174,10 +189,10 @@ def get_latest_readings(db: Session, pond_id: str) -> dict:
         fresh = now - timedelta(minutes=max_age_minutes) <= recorded_at <= now + MAX_FUTURE_SKEW
         freshness_status = "fresh" if fresh else "stale"
         parameter_status = "unavailable"
-        threshold = thresholds.get(code.value)
-        if row["validation_status"] == "valid" and fresh and threshold is not None:
-            outside = (threshold.min_value is not None and row["value"] < threshold.min_value) or (
-                threshold.max_value is not None and row["value"] > threshold.max_value
+        if row["validation_status"] == "valid" and fresh and row["threshold_id"] is not None:
+            minimum, maximum = row["min_value"], row["max_value"]
+            outside = (minimum is not None and row["value"] < minimum) or (
+                maximum is not None and row["value"] > maximum
             )
             parameter_status = "warning" if outside else "normal"
 
@@ -193,6 +208,13 @@ def get_latest_readings(db: Session, pond_id: str) -> dict:
                 "parameterStatus": parameter_status,
             }
         )
+    do = latest.get(ParameterCode.DO.value)
+    return readings, do["min_value"] if do is not None else None
+
+
+def get_latest_readings(db: Session, pond_id: str) -> dict:
+    _require_pond(db, pond_id)
+    readings, _ = latest_reading_snapshot(db, pond_id, reading_max_age_minutes())
     return {"pondId": pond_id, "readings": readings}
 
 
