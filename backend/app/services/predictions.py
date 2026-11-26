@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.hybrid import POND_ID
+from app.core.hybrid import DEMO_POND_ID, POND_ID
 from app.models import Measurement, Pond, Prediction, Reading, Threshold
 from app.schemas.monitoring import EXPECTED_UNITS, ParameterCode
 from app.services.demo_forecast import DEMO_SOURCES, current_demo_prediction, demo_version, history
@@ -111,6 +111,10 @@ def record_prediction(
     )
     db.add(prediction)
     db.flush()
+    if pond_id == DEMO_POND_ID and demo_version(model_version):
+        from app.services.demo_predictive_alerts import sync_demo_predictive_alert
+
+        sync_demo_predictive_alert(db)
     return prediction
 
 

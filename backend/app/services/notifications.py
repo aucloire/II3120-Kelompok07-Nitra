@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from app.core.hybrid import DEMO_POND_ID
 from app.models import (
     ActionEvent,
     AeratorCommand,
@@ -15,6 +16,7 @@ from app.models import (
     TreatmentAction,
 )
 from app.models.notifications import NotificationRead
+from app.services.demo_predictive_alerts import inactive_demo_alert_ids
 
 FEED_LIMIT = 100
 COMMAND_STATUSES = ("queued", "dispatched", "executed", "failed", "expired")
@@ -32,12 +34,18 @@ def _alert_items(db: Session, ids: set[str] | None = None) -> list[dict]:
         query = query.where(Alert.id.in_(ids))
     else:
         query = query.order_by(Alert.triggered_at.desc(), Alert.id.desc()).limit(FEED_LIMIT)
+    rows = db.execute(query).all()
+    inactive = (inactive_demo_alert_ids(db) if any(
+        alert.pond_id == DEMO_POND_ID and alert.alert_type == "predictive"
+        for alert, _ in rows
+    ) else set())
     return [{
         "notificationId": f"alert:{alert.id}", "kind": "alert", "pondId": alert.pond_id,
         "pondName": pond_name, "createdAt": _utc(alert.triggered_at),
         "alertType": alert.alert_type, "parameterCode": alert.parameter_code,
-        "alertStatus": alert.status, "targetAt": _utc(alert.target_at),
-    } for alert, pond_name in db.execute(query)]
+        "alertStatus": "resolved" if alert.id in inactive else alert.status,
+        "targetAt": _utc(alert.target_at),
+    } for alert, pond_name in rows]
 
 
 def _command_items(db: Session, user: AppUser, ids: set[int] | None = None) -> list[dict]:

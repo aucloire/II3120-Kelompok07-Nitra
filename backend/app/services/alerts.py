@@ -2,11 +2,13 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.hybrid import DEMO_POND_ID, POND_ID
 from app.models import Alert, Measurement, Pond, Reading, Threshold
 from app.schemas.monitoring import ParameterCode
+from app.services.demo_predictive_alerts import demo_recommendations, inactive_demo_alert_ids
 from app.services.monitoring import MAX_FUTURE_SKEW, _utc, get_latest_readings
 
 
@@ -104,8 +106,11 @@ def get_alerts(
     )
     if alert_type:
         query = query.where(Alert.alert_type == alert_type)
-    if status != "all":
-        query = query.where(Alert.status == status)
+    inactive = inactive_demo_alert_ids(db) if pond_id == DEMO_POND_ID else set()
+    if status == "active":
+        query = query.where(Alert.status == status, Alert.id.not_in(inactive))
+    elif status == "resolved":
+        query = query.where(or_(Alert.status == status, Alert.id.in_(inactive)))
     if parameter_code is not None:
         query = query.where(Alert.parameter_code == parameter_code.value)
     if start is not None:
@@ -124,7 +129,7 @@ def get_alerts(
                 "severity": alert.severity,
                 "triggeredAt": _utc(alert.triggered_at),
                 "targetAt": _utc(alert.target_at) if alert.target_at else None,
-                "status": alert.status,
+                "status": "resolved" if alert.id in inactive else alert.status,
                 "sourceReference": {
                     "type": "reading",
                     "readingId": alert.reading_id,
@@ -156,8 +161,6 @@ def get_recommendations(db: Session, pond_id: str) -> dict:
         select(Threshold).where(Threshold.pond_id == pond_id, Threshold.parameter_code == "DO")
     )
     recommendations = []
-    from app.core.hybrid import POND_ID
-
     for alert in alerts:
         if pond_id == POND_ID and alert.parameter_code == "DO":
             continue
@@ -189,4 +192,6 @@ def get_recommendations(db: Session, pond_id: str) -> dict:
                     "description": "Evaluasi kebutuhan aerasi secara manual sesuai kondisi kolam.",
                 }
             )
+    if pond_id == DEMO_POND_ID:
+        recommendations.extend(demo_recommendations(db))
     return {"pondId": pond_id, "recommendations": recommendations}

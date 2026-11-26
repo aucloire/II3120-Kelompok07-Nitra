@@ -40,8 +40,13 @@ def run_once(db: Session, model_dir: Path, *, trusted: bool, pond_id: str = POND
         Prediction.model_version == version,
     ).limit(1))
     if existing is not None:
+        changed = False
+        if pond_id == DEMO_POND_ID:
+            from app.services.demo_predictive_alerts import sync_demo_predictive_alert
+
+            changed = sync_demo_predictive_alert(db)
         return {**forecast, "status": "already_published", "predictionId": existing.id,
-                "modelVersion": version, "writesPerformed": False}
+                "modelVersion": version, "writesPerformed": changed}
     row = record_prediction(
         db, pond_id=pond_id, parameter_code=ParameterCode.DO,
         predicted_value=Decimal(str(forecast["predictedValue"])),
