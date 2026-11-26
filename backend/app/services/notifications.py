@@ -1,11 +1,10 @@
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
-from app.core.hybrid import DEMO_POND_ID
 from app.models import (
     ActionEvent,
     AeratorCommand,
@@ -28,17 +27,25 @@ def _utc(value: datetime | None) -> datetime | None:
     return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def _alert_items(db: Session, ids: set[str] | None = None) -> list[dict]:
-    query = select(Alert, Pond.name).join(Pond, Pond.id == Alert.pond_id)
+def _account_cutoff(user: AppUser):
+    # Compare database timestamps directly (including SQLite's server defaults).
+    return select(AppUser.created_at).where(AppUser.id == user.id).correlate(None).scalar_subquery()
+
+
+def _alert_items(db: Session, user: AppUser, ids: set[str] | None = None) -> list[dict]:
+    # Synthetic warnings may be logically resolved before the publisher updates them.
+    # Apply visibility before LIMIT and use the same policy for read receipts.
+    inactive = inactive_demo_alert_ids(db)
+    active = Alert.status == "active"
+    if inactive:
+        active = and_(active, Alert.id.not_in(inactive))
+    query = (select(Alert, Pond.name).join(Pond, Pond.id == Alert.pond_id)
+             .where(or_(Alert.triggered_at >= _account_cutoff(user), active)))
     if ids is not None:
         query = query.where(Alert.id.in_(ids))
     else:
         query = query.order_by(Alert.triggered_at.desc(), Alert.id.desc()).limit(FEED_LIMIT)
     rows = db.execute(query).all()
-    inactive = (inactive_demo_alert_ids(db) if any(
-        alert.pond_id == DEMO_POND_ID and alert.alert_type == "predictive"
-        for alert, _ in rows
-    ) else set())
     return [{
         "notificationId": f"alert:{alert.id}", "kind": "alert", "pondId": alert.pond_id,
         "pondName": pond_name, "createdAt": _utc(alert.triggered_at),
@@ -60,7 +67,8 @@ def _command_items(db: Session, user: AppUser, ids: set[int] | None = None) -> l
         .outerjoin(queued_ids, queued_ids.c.command_id == AeratorCommand.id)
         .outerjoin(requester, requester.id == queued_ids.c.event_id)
         .outerjoin(AppUser, AppUser.id == requester.actor_user_id)
-        .where(AeratorCommandEvent.status.in_(COMMAND_STATUSES)))
+        .where(AeratorCommandEvent.status.in_(COMMAND_STATUSES),
+               AeratorCommandEvent.created_at >= _account_cutoff(user)))
     if user.role != "manager":
         query = query.where(requester.actor_user_id == user.id)
     if ids is not None:
@@ -82,7 +90,8 @@ def _treatment_items(db: Session, user: AppUser, ids: set[int] | None = None) ->
         .join(TreatmentAction, TreatmentAction.id == ActionEvent.action_id)
         .join(Pond, Pond.id == TreatmentAction.pond_id)
         .outerjoin(AppUser, AppUser.id == ActionEvent.actor_user_id)
-        .outerjoin(assignee, assignee.id == TreatmentAction.assignee_id))
+        .outerjoin(assignee, assignee.id == TreatmentAction.assignee_id)
+        .where(ActionEvent.created_at >= _account_cutoff(user)))
     if user.role == "manager":
         first_completion = (select(func.min(ActionEvent.id).label("event_id"))
             .where(ActionEvent.status == "completed", ActionEvent.event_type == "updated")
@@ -110,7 +119,7 @@ def _treatment_items(db: Session, user: AppUser, ids: set[int] | None = None) ->
 def get_notifications(db: Session, user: AppUser, kind: str = "all") -> dict:
     items = []
     if kind in ("all", "alert"):
-        items.extend(_alert_items(db))
+        items.extend(_alert_items(db, user))
     if kind in ("all", "command"):
         items.extend(_command_items(db, user))
     if kind in ("all", "treatment"):
@@ -137,7 +146,7 @@ def mark_notifications_read(db: Session, user: AppUser, notification_ids: list[s
         else:
             raise HTTPException(status_code=422, detail="Invalid notification ID")
     available = {item["notificationId"] for item in (
-        (_alert_items(db, alerts) if alerts else []) + (_command_items(db, user, commands) if commands else []) + (_treatment_items(db, user, treatments) if treatments else [])
+        (_alert_items(db, user, alerts) if alerts else []) + (_command_items(db, user, commands) if commands else []) + (_treatment_items(db, user, treatments) if treatments else [])
     )}
     if requested != available:
         raise HTTPException(status_code=404, detail="Notification not found")
