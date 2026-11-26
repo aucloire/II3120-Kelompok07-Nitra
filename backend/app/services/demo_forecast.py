@@ -16,6 +16,7 @@ from app.core.hybrid import (
     POND_ID,
 )
 from app.models import Aerator, Measurement, MeasurementEvidence, Pond, Prediction, Reading
+from app.services.demo_aerator import safe_demo_aerator
 from app.services.monitoring import _utc
 
 DEMO_SOURCES = {POND_ID: DO_SOURCE_ID, DEMO_POND_ID: DEMO_SOURCE_ID}
@@ -45,10 +46,7 @@ def history(db: Session, now: datetime, pond_id: str = POND_ID) -> dict:
         raise ValueError("Invalid demonstration forecast scope or inactive pond")
     if pond_id == DEMO_POND_ID:
         aerators = db.scalars(select(Aerator).where(Aerator.pond_id == pond_id)).all()
-        if (len(aerators) != 1 or aerators[0].id != "AER-001"
-                or aerators[0].connection_status not in {"unknown", "disconnected"}
-                or aerators[0].confirmation_level != "unavailable"
-                or aerators[0].physical_state_verified):
+        if len(aerators) != 1 or not safe_demo_aerator(aerators[0]):
             raise ValueError("Synthetic forecast requires an unconnected demo aerator")
         if db.scalar(select(Reading.id).where(
             Reading.pond_id == pond_id, Reading.source_type == "iot"

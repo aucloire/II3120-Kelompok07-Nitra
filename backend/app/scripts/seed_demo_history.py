@@ -14,6 +14,7 @@ from app.core.hybrid import DEMO_POND_ID, DEMO_POND_NAME, DEMO_SOURCE_ID
 from app.db import get_sessionmaker
 from app.models import Aerator, Pond, PondContext, Reading, Threshold
 from app.schemas.monitoring import ReadingCreate
+from app.services.demo_aerator import safe_demo_aerator
 from app.services.demo_forecast import history
 from app.services.monitoring import _utc, save_reading
 
@@ -51,10 +52,7 @@ def seed_history(db: Session, *, scenario: str, confirmed: bool) -> dict:
     if pond is None or not pond.is_active or pond.name != DEMO_POND_NAME:
         raise ValueError("Register the original P001 demo pond first with seed_demo")
     aerators = db.scalars(select(Aerator).where(Aerator.pond_id == pond.id)).all()
-    if (len(aerators) != 1 or aerators[0].id != "AER-001"
-            or aerators[0].connection_status not in {"unknown", "disconnected"}
-            or aerators[0].confirmation_level != "unavailable"
-            or aerators[0].physical_state_verified):
+    if len(aerators) != 1 or not safe_demo_aerator(aerators[0]):
         raise ValueError("Seeding requires the unconnected demo aerator, not physical equipment")
     if db.scalar(select(Reading.id).where(
         Reading.pond_id == pond.id, Reading.source_type == "iot"
