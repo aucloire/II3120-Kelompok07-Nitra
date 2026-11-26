@@ -27,6 +27,13 @@ Nitrá menerapkan prinsip *human-in-the-loop*, yaitu keputusan operasional tetap
 
 Repository ini digunakan untuk mengembangkan dan menguji prototipe Nitrá pada mata kuliah II3120. Implementasi mengacu pada model proses bisnis, spesifikasi layanan SOAML, kontrak REST API, dan ruang lingkup prototipe yang telah dirumuskan pada Deliverable 2.
 
+**Panduan penggunaan:**
+
+- [Demonstrasi aplikasi dengan AI dan data sintetis](ai/demo/README.md).
+- [Ringkasan modul AI](ai/README.md), [reproduksi penelitian](ai/forecasting/README.md), dan [hasil penelitian](ai/forecasting/RESULTS.md).
+- [Panduan verifikasi dan bukti pengujian](docs/test-cases/README.md).
+- [Integrasi IoT dan perangkat fisik](iot/README.md).
+
 **Kata kunci:** Internet of Things, Artificial Intelligence, aquaculture, water quality monitoring, forecasting, REST API, service-oriented architecture.
 
 ## 1. Latar Belakang
@@ -59,7 +66,7 @@ Ruang lingkup utama pengembangan meliputi:
 - Akuisisi dan validasi pembacaan kualitas air multiparameter.
 - Penyajian pembacaan terbaru dan riwayat pengukuran.
 - Konfigurasi ambang batas dan penilaian kondisi aktual.
-- Prediksi AI independen untuk DO, pH, temperatur, dan salinitas.
+- Prediksi AI independen untuk DO, pH, dan temperatur pada demonstrasi sintetis. Salinitas tetap tidak tersedia.
 - Informasi kesiapan prediksi, horizon, waktu prediksi, dan risiko.
 - Peringatan kondisi abnormal berdasarkan data yang valid.
 - Rekomendasi penanganan berbasis aturan.
@@ -84,7 +91,7 @@ Pengembangan awal tidak mencakup:
 - Jaminan akurasi prediksi untuk seluruh kondisi geografis dan seluruh jenis budidaya.
 - Verifikasi keadaan fisik aktuator tanpa perangkat atau mekanisme konfirmasi yang memadai.
 
-Untuk demonstrasi, prototipe dapat difokuskan pada satu kolam representatif, dengan struktur data dan layanan yang tetap mempertimbangkan identitas kolam.
+Demonstrasi aplikasi menggunakan P001 dengan pengukuran sintetis DO, pH, dan temperatur, model AI terlatih, serta controller aerator perangkat lunak. P-HYBRID dipisahkan untuk integrasi sensor pH dan temperatur fisik serta DO sintetis. Tidak ada klaim validasi model pada kolam fisik.
 
 ## 4. Landasan Perancangan
 
@@ -418,7 +425,7 @@ Daftar endpoint berdasarkan rancangan Deliverable 2:
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/status` | Status aerator |
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/commands/{commandId}` | Status perintah aerator |
 
-**Status implementasi API:** 18 endpoint bisnis di atas sudah diimplementasikan. Autentikasi pengguna menggunakan `POST /api/v1/auth/login` dan `GET /api/v1/auth/me` di luar 18 endpoint bisnis. Prediksi belum didukung model terlatih; command aerator belum dikonfirmasi controller fisik.
+**Status implementasi API:** 18 endpoint bisnis di atas sudah diimplementasikan. Autentikasi pengguna menggunakan `POST /api/v1/auth/login` dan `GET /api/v1/auth/me` di luar 18 endpoint bisnis. Prediksi demonstrasi berasal dari model sintetis terlatih. Perintah aerator dapat dikonfirmasi oleh controller perangkat lunak tanpa mengklaim konfirmasi fisik.
 
 Endpoint teknis `/health` dan `/ready` disediakan untuk pemeriksaan aplikasi dan koneksi database. Lihat [`docs/security.md`](docs/security.md) untuk konfigurasi akun dan JWT.
 
@@ -496,7 +503,7 @@ Pipeline AI perlu mendokumentasikan sumber dataset, lisensi, preprocessing, pemb
 
 Data mentah yang besar dan model hasil pelatihan tidak perlu disimpan langsung dalam Git apabila terdapat mekanisme penyimpanan artefak yang lebih sesuai.
 
-**Status implementasi:** eksperimen forecasting, artefak model penelitian, evaluasi warning, validasi lintas-kolam, dan data-quality gate sudah tersedia di [`ai/forecasting/`](ai/forecasting/). **Belum ada model yang lolos validasi deployment atau terhubung ke prediksi operasional backend**; salinitas tetap `unavailable`. Hasil penelitian dan cara reproduksi dijelaskan pada [`ai/README.md`](ai/README.md).
+**Status implementasi:** model DO, pH, dan temperatur terlatih pada data sintetis menghasilkan prediksi 60 menit melalui layanan backend yang sudah ada. Peringatan prediktif dan dukungan keputusan aerasi terintegrasi untuk DO. Salinitas tetap `unavailable`. Model penelitian Montería dan Kaggle tidak digunakan untuk prediksi aplikasi. Seluruh model belum tervalidasi untuk kolam fisik. Ikuti [panduan demonstrasi](ai/demo/README.md) atau [panduan penelitian](ai/forecasting/README.md).
 
 ## 13. Dashboard dan Dukungan Keputusan
 
@@ -646,15 +653,15 @@ Rekomendasi AI dan sistem peringatan tidak menggantikan pemeriksaan manusia atau
 | PostgreSQL container | Dikonfigurasi |
 | Alembic foundation | Disiapkan |
 | Model data bisnis dan migration awal | Tersedia melalui Alembic |
-| 18 endpoint bisnis D2 | 18/18 diimplementasikan; tes backend dilaporkan lulus lokal |
-| Dashboard operasional | Belum diimplementasikan |
-| IoT terintegrasi | Belum diverifikasi |
-| Dataset AI final | Belum ditetapkan |
-| Training dan evaluasi AI | Belum dilaksanakan |
-| Acceptance backend | Tes otomatis tersedia; bukti lokal/CI perlu diarsipkan |
-| Pengujian end-to-end AI/IoT/UI | Belum dilaksanakan |
+| 18 endpoint bisnis D2 | 18/18 diimplementasikan. Verifikasi melalui kontrak API |
+| Dashboard operasional | Terintegrasi dengan backend untuk demonstrasi |
+| IoT dan simulator | Jalur simulasi tersedia. Sensor fisik memerlukan pengujian terpisah |
+| Dataset AI | Skenario sintetis dan dataset penelitian historis dipisahkan |
+| Training dan evaluasi AI | Model DO, pH, dan temperatur terlatih dan dievaluasi pada skenario sintetis |
+| Acceptance backend | Tes otomatis tersedia. Bukti lokal dan CI perlu dicatat |
+| Pengujian end-to-end AI/IoT/UI | Alur demonstrasi sintetis tersedia. Catat bukti per skenario |
 
-Status ini menggambarkan implementasi backend sebelum integrasi AI, IoT, dan dashboard. Keberadaan endpoint tidak membuktikan AI telah menghasilkan prediksi atau aerator berhasil dieksekusi secara fisik. Rincian uji: [`docs/test-cases/acceptance-test-plan.md`](docs/test-cases/acceptance-test-plan.md).
+Status di atas menunjukkan cakupan implementasi, bukan hasil pengujian yang belum dicatat. Prediksi sintetis dan konfirmasi controller perangkat lunak tidak membuktikan akurasi lapangan maupun operasi aerator fisik. Rincian uji: [panduan verifikasi](docs/test-cases/README.md) dan [skenario AI serta demonstrasi](docs/test-cases/ai-demonstration.md).
 
 ## 18. Keterbatasan Prototipe
 

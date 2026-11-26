@@ -1,36 +1,31 @@
-# Nitrá — Kontrak Integrasi Tim
+# Nitrá integration contracts
 
-Referensi utama untuk endpoint dan struktur data tetap **backend FastAPI/OpenAPI** serta kontrak bisnis pada `docs/api-contract/README.md`. Dokumen ini hanya panduan handoff antaranggota, bukan izin mengubah endpoint.
+FastAPI/OpenAPI and the [documented business API contract](api-contract/README.md) define the actual endpoints and schemas. This guide describes how the modules work together. It is not authorization to change a public interface.
 
-## AI → Backend (Lead Developer)
+## AI to backend
 
-- Keempat parameter: `DO`, `PH`, `TEMPERATURE`, `SALINITY` dengan satuan `mg/L`, tanpa unit, `°C`, `ppt`.
-- Handoff mencakup source manifest/lisensi, script preprocessing, training dan evaluasi kronologis, MAE/RMSE dibanding baseline, model artifact + checksum + model version, horizon dan kontrak input feature.
-- Inference input hanya riwayat valid sampai waktu prediksi; jika model/data tak layak maka **unavailable** per parameter.
-- Lead menghubungkan inference ke `record_prediction()` pada backend, dengan `pond_id`, parameter, value, generated/target timestamps timezone-aware, horizon, model_version, `source_reading_id` valid dan fresh. Model tidak perlu akses langsung ke database produksi.
-- Output API bagi frontend: `GET /api/v1/ponds/{pondId}/predictions/latest` menampilkan null/unavailable saat tidak ada prediksi yang layak.
+- The contract covers `DO`, `PH`, `TEMPERATURE` and `SALINITY`, with units `mg/L`, null, `°C` and `ppt`. Salinity remains unavailable in the current prototype.
+- A model handoff records data origin and license, preprocessing, split design, validation and test MAE/RMSE against persistence, version, artifact checksum, horizon, feature schema and library versions. The historical research artifacts remain offline.
+- Synthetic demonstration models use 12 valid, consecutive, timezone-aware five-minute readings and a 60-minute horizon. The publisher requires development opt-in, trusted local artifacts and verified compatibility with the reserved synthetic source. P001 supports DO, pH and temperature. P-HYBRID supports only the registered synthetic DO source. Physical inputs are never relabeled to obtain a forecast.
+- The internal `record_prediction()` service accepts `pond_id`, parameter, numeric value, timezone-aware generated and target times, horizon, model version and valid fresh source reading ID. The local worker uses this service rather than a new public write endpoint. Historical experiments must not write to the application database.
+- `GET /api/v1/ponds/{pondId}/predictions/latest` returns independently available results and null/unavailable for incompatible or missing predictions. Persisted predictive warnings and related decision support are DO-specific. Threshold assessments are demonstration evidence, not biological guidance. See the [AI guide](../ai/README.md).
 
-## IoT → Backend
+## IoT to backend
 
-- Endpoint: `POST /api/v1/ponds/{pondId}/readings`, `Content-Type: application/json`, `X-Device-Key`.
-- `simulation` memerlukan `sourceIdentifier`, sementara `iot` memerlukan `deviceId` terdaftar; keduanya tidak boleh dipertukarkan.
-- `recordedAt` berisi timestamp asli zona waktu, `measurements` 1–4 parameter unik dengan unit tepat. Contoh pada `iot/simulator/example_reading.json` adalah angka sintetis dan timestamp statis **hanya demonstrasi schema**.
-- Respons sukses POST adalah `201`, berisi `readingId`, `receivedAt`, `validationStatus`. Respons 201 dengan `validationStatus=invalid` bukan tanda data aman.
-- Kegagalan request harus dilaporkan, bukan diam-diam dianggap terkirim. Jangan mencetak key di log.
+- `POST /api/v1/ponds/{pondId}/readings` accepts JSON with the authorized source identity and `X-Device-Key` for the device ingestion interface.
+- `simulation` requires `sourceIdentifier`. `iot` requires a registered `deviceId`. Do not exchange the two identities. P001 uses `SIM-DEMO-001` for the software demonstration. P-HYBRID reserves physical pH and temperature and synthetic DO from `SIM-DO-001`.
+- `recordedAt` includes the original timezone offset. `measurements` contains 1–4 unique parameters with the correct units. `iot/simulator/example_reading.json` illustrates schema with synthetic values and a static timestamp, not live evidence.
+- HTTP 201 returns `readingId`, `receivedAt` and `validationStatus`. `validationStatus=invalid` does not indicate a safe condition. Failed requests must be reported rather than treated as transmitted. Never log credentials.
 
-## Frontend → Backend
+## Frontend to backend
 
-- Login `POST /api/v1/auth/login`, gunakan `Authorization: Bearer ...`; jangan memasukkan shared manager/device key maupun JWT secret ke JavaScript/Vite.
-- Konsumsi endpoint bisnis yang ada; role manager/operator menentukan fungsi edit dan kontrol. Tampilkan loading, error, missing/stale dan prediksi unavailable secara eksplisit.
-- Perintah aerator `202 queued` **bukan** status fisik motor menyala.
-- Base URL lokal default `http://localhost:8002/api/v1`, bukan URL controller langsung.
+- Authenticate through `POST /api/v1/auth/login` and use `Authorization: Bearer ...`. Never embed shared manager/device keys or JWT secrets in JavaScript or Vite.
+- Use existing business interfaces and role checks. Display loading, error, missing/stale data, synthetic sources and unavailable forecasts explicitly. Use the real backend for the application demonstration, not frontend mock mode.
+- A human-authorized aerator request returns `202` and `queued`, not a physical ON/OFF confirmation. The optional software controller reports `controller_reported` with disconnected physical connection and `physicalStateVerified=false`. Neither the model nor controller changes the synthetic recovery mode.
+- The default local API base is `http://localhost:8002/api/v1`, not a direct controller address.
 
-## Quality Assurance → Seluruh tim
+## Verification and contribution
 
-- Catat test ID, source commit, environment, input, expected/actual, status, dan bukti.
-- Pisahkan uji simulator, uji sensor fisik, evaluasi model, acceptance backend, dan dashboard end-to-end.
-- Tidak ada klaim AI akurat, data fisik, atau aerator sukses tanpa bukti aktual.
+Record case ID, source commit, environment, input, expected/actual result, status and evidence. Separate model research, synthetic application demonstration, PostgreSQL acceptance, software controller and physical hardware verification. See the [verification guide](test-cases/README.md).
 
-## Aturan integrasi
-
-Setiap anggota bekerja di branch fitur, menulis atau memperbarui tes pada modulnya, melampirkan hasil pengujian dalam PR, dan meminta Lead Developer review sebelum merge ke `main`. Hindari mengubah file backend, database migration, dan kontrak API tanpa koordinasi.
+Contributors work on feature branches, maintain their module tests and attach executed evidence to pull requests. Review changes with the lead developer before merging to `main`. Coordinate changes to backend contracts, database migrations and shared files. Do not introduce new public interfaces without approval.

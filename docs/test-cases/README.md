@@ -1,20 +1,16 @@
-# Aturan Bukti Pengujian Nitrá
+# Nitrá verification and evidence
 
-Setiap skenario perlu mencatat: ID, requirement, prasyarat, input, langkah, hasil yang diharapkan, hasil aktual, status, tanggal, penguji, dan lokasi bukti.
+Choose the relevant guide:
 
-## Tahap backend
+| Scope | Guide |
+|---|---|
+| Backend API, authentication and database acceptance | [Backend acceptance plan](acceptance-test-plan.md) |
+| AI models, synthetic telemetry, predictions, warnings, role workflow and software control | [AI and software demonstration](ai-demonstration.md) |
+| Historical forecasting methods and quality audits | [Research methodology](../../ai/forecasting/README.md) and [results](../../ai/forecasting/RESULTS.md) |
+| Physical ESP32 tests | [Physical sensor testing](../../iot/esp32/physical/TESTING.md) |
 
-- Tes otomatis untuk unit, API, autentikasi, dan alur acceptance ada di `backend/tests/`.
-- Uji acceptance cepat menggunakan SQLite terisolasi; penerimaan PostgreSQL menggunakan database sementara `nitra_acceptance_...` melalui `python -m app.scripts.run_acceptance`.
-- `AC-07` memverifikasi 18 method/path bisnis D2 lewat OpenAPI. Kode pemeriksaan tidak boleh mengasumsikan setiap elemen `app.routes` memiliki `.path`.
-- Simpan keluaran terminal dan bukti relevan pada `docs/evidence/`, dengan tanggal dan lingkungan eksekusi. Kelulusan di laptop dan di GitHub Actions adalah dua bukti berbeda.
+For each case record ID, requirement, prerequisites, input, procedure, expected and actual results, status, date, tester, source commit, environment and evidence location. Store relevant terminal output and screenshots under `docs/evidence/` or an approved evidence location. Redact secrets. Local Docker, CI, SQLite, PostgreSQL and physical testing are distinct sources of evidence.
 
-## Tahap integrasi berikutnya
+Backend unit and API tests are under `backend/tests/`. The fast acceptance suite uses isolated SQLite. The PostgreSQL acceptance runner (`python -m app.scripts.run_acceptance` inside the backend container) creates a temporary `nitra_acceptance_...` database. `AC-07` verifies the 18 documented business method/path pairs through OpenAPI rather than assuming all FastAPI route objects have `.path`.
 
-- Data invalid, hilang, dan stale harus tetap ditangani sebagai unavailable, bukan aman secara otomatis.
-- Model AI wajib dievaluasi dengan split waktu, MAE/RMSE per parameter, horizon, dan baseline.
-- IoT harus membedakan data sensor aktual dan simulasi.
-- Aerator harus membedakan `queued`, acknowledgement controller, `executed`, dan tingkat kepastian kondisi fisik; belum ada bukti eksekusi fisik pada baseline backend.
-- Dashboard dan pengujian end-to-end nyata baru dapat diklaim lulus setelah integrasi komponen terkait.
-
-Matriks skenario: [`acceptance-test-plan.md`](acceptance-test-plan.md).
+Invalid, missing or stale data remains unavailable rather than safe by default. Evaluate AI models against persistence per parameter and horizon with explicit split design. Synthetic data must remain distinct from physical readings. Queued requests, software controller acknowledgment, and verified physical equipment state are different claims. Record dashboard and end-to-end results only after executing those scenarios. A synthetic treatment improvement does not establish physical aerator effectiveness.
