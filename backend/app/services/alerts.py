@@ -156,7 +156,11 @@ def get_recommendations(db: Session, pond_id: str) -> dict:
         select(Threshold).where(Threshold.pond_id == pond_id, Threshold.parameter_code == "DO")
     )
     recommendations = []
+    from app.core.hybrid import POND_ID
+
     for alert in alerts:
+        if pond_id == POND_ID and alert.parameter_code == "DO":
+            continue
         if statuses[alert.parameter_code]["parameterStatus"] != "warning":
             continue
         recommendations.append(

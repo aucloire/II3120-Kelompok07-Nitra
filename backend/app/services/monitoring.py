@@ -30,6 +30,11 @@ def save_reading(db: Session, pond_id: str, payload: ReadingCreate) -> Reading:
     if not pond.is_active:
         raise HTTPException(status_code=409, detail="Pond is inactive")
 
+    from app.core.hybrid import allowed_hybrid_reading
+
+    if not allowed_hybrid_reading(pond_id, payload):
+        raise HTTPException(status_code=422, detail="Demonstration pond/source/parameter mismatch")
+
     if payload.source_type is SourceType.IOT:
         device = db.get(Device, payload.device_id)
         if device is None or device.pond_id != pond_id:

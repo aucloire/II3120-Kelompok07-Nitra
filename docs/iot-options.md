@@ -1,8 +1,8 @@
-# Opsi Integrasi IoT Nitrá
+# Nitrá | IoT environments
 
-- Python local HTTP simulator: fastest backend contract testing; does **not** prove ESP32 firmware or hardware.
-- Wokwi ESP32 simulator: can execute ESP32 firmware, emulate pins/sensors, send HTTP requests. Virtual reading `sourceType=simulation`, not actual.
-- Physical ESP32: provides real communications and sensor integration evidence (only measured parameters may be labeled IoT physical); requires calibration, stable Wi-Fi, electrical and physical safety.
-- Hybrid recommendation: build backend against a clearly labeled local simulator now, then firmware-compatible ESP32/Wokwi, physical DS18B20/pH if feasible.
+- Physical ESP32: pH and temperature acquisition through actual probes, a registered device identity and the existing ingestion API. See the [physical device guide](../iot/esp32/physical/README.md) for the reference circuit and calibration conditions. Physical verification remains required.
+- [DO dataset replay](../iot/simulator/DO_REPLAY.md): fixed synthetic DO observations for the dedicated development pond; no physical sensing or operational forecasts.
+- Python HTTP simulator: synthetic inputs for API regression testing; it does not demonstrate hardware.
+- Wokwi: virtual sensor signals and optional local relay for development. It cannot establish physical sensing or calibration.
 
-If using Wokwi hosted **public gateway**, it cannot access a backend bound to localhost. Wokwi private gateway has local network access, with availability restrictions, or a controlled publicly reachable staging endpoint with HTTPS is required. Do not expose unsecured device command routes to the internet.
+The hybrid demonstration uses the ESP32 directly on a private development network and a separate local DO publisher in the existing Docker environment. Salinity is not measured and must remain unavailable. The existing Wokwi public gateway cannot access localhost; its private gateway is relevant only for virtual development. Never expose a development API or raw device keys to the internet.

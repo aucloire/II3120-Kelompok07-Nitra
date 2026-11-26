@@ -1,0 +1,4 @@
+services:
+  backend:
+    ports:
+      - "${NITRA_LAN_IP:?Set NITRA_LAN_IP to the private laptop IPv4}:${BACKEND_PORT:-8002}:8000"

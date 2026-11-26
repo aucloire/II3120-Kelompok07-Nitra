@@ -1,37 +1,54 @@
-# Nitrá — IoT
+# Nitrá | Internet of Things
 
-Sumber pembacaan Nitrá dibedakan secara eksplisit: **simulasi** (`sourceType=simulation`) bukan bukti sensor fisik (`sourceType=iot`). Saat ini simulator HTTP Python dapat mengirim data sintetis ke backend development; firmware ESP32 masih merupakan rencana terpisah.
+The IoT module connects water-quality measurements to Nitrá's aquaculture monitoring service. A physical ESP32 reads pH and water temperature, timestamps the observations, and transmits them to FastAPI over a private Wi-Fi network. A separate Python publisher replays a fixed synthetic dissolved oxygen (DO) dataset into the dedicated demonstration pond. The backend validates, stores and evaluates the readings; the dashboard displays their source, status and history.
 
-## Quick start simulator
+**Implementation status:** firmware and reference circuit are provided; the hardware has not been assembled, calibrated or tested. The prototype is a supervised freshwater bench demonstration, not a validated brackish-water monitoring instrument. DO is synthetic, never a sensor observation. Salinity is outside the physical prototype scope and remains unavailable. The firmware never generates replacement readings or operates an aerator.
 
-Dari root repo, siapkan backend dan demo pond:
+![Nitrá physical IoT architecture](esp32/physical/diagrams/architecture.svg)
+
+## Repository organization
+
+| Location | Purpose |
+| --- | --- |
+| [`esp32/physical/`](esp32/physical/README.md) | Physical ESP32 firmware, hardware selection, wiring, calibration, network setup and operation |
+| [`esp32/physical/TESTING.md`](esp32/physical/TESTING.md) | Software verification and physical acceptance protocol |
+| [`esp32/wokwi/`](esp32/wokwi/README.md) | Virtual ESP32 and relay for development only |
+| [`esp32/physical-concept/`](esp32/physical-concept/README.md) | Earlier four-parameter design, retained for traceability |
+| [`simulator/`](simulator/README.md) | DO-only dataset replay and legacy synthetic telemetry for regression testing |
+| [`telemetry_preflight.py`](telemetry_preflight.py) | Read-only history quality and source-identity inspection |
+| [`tests/`](tests/) and [`e2e/`](e2e/) | Automated telemetry and HTTP integration tests |
+
+## Physical devices and operation
+
+The reference configuration uses an ESP32 DevKit with an ADS1115 ADC, a PH-4502C conditioning module with E-201C electrode, voltage conditioning and a waterproof DS18B20. An external ADC acquires the conditioned pH signal; the DS18B20 communicates over 1-Wire. The ESP32 publishes only enabled, locally checked measurements, using its NTP-synchronized clock. Unavailable parameters are omitted rather than replaced with constants or simulation.
+
+![ESP32 pin configuration](esp32/physical/diagrams/wiring.svg)
+
+![ESP32 measurement workflow](esp32/physical/diagrams/workflow.svg)
+
+The [physical implementation guide](esp32/physical/README.md) includes the bill of materials, electrical limits, firmware configuration, calibration, Docker network configuration, upload commands and troubleshooting. Use VS Code with PlatformIO for the pinned Arduino-framework environment. Arduino IDE remains useful for isolated vendor sensor examples.
+
+## Integration contract
+
+| Field | Physical configuration |
+| --- | --- |
+| Endpoint | `POST /api/v1/ponds/{pondId}/readings` |
+| Authentication | `X-Device-Key` with a device-specific secret |
+| Source | `sourceType=iot`, registered `deviceId=SEN-HYBRID-001` (pond `P-HYBRID`) |
+| Timestamp | UTC ISO 8601 with `Z` from the synchronized device clock |
+| DO | Only from `sourceType=simulation`, `sourceIdentifier=SIM-DO-001`, `mg/L` |
+| pH | `PH`, JSON `null` unit |
+| Temperature | `TEMPERATURE`, `°C` |
+| Salinity | Not published by the physical node |
+
+The backend accepts one to four distinct parameters; the physical node submits at most two. HTTP `201` means the request was stored, not necessarily that it is valid. Check `validationStatus`. Physical provenance and calibration require independent evidence even for a valid response. Source identifiers for simulation and manual input must not be substituted for registered physical device identity. See the [integration contract](../docs/integration-contracts.md).
+
+## Telemetry quality inspection
+
+The preflight program inspects stored history with an operator/manager Bearer token, not the ingestion key. It never sends POST requests or creates predictions. From the repository root, install the HTTP client and authenticate interactively (use the configured backend port):
 
 ```powershell
-docker compose up -d db backend
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.scripts.seed_demo
 python -m pip install -r iot/simulator/requirements.txt
-python -m iot.simulator.send_readings --dry-run
-```
-
-Ikuti [`simulator/README.md`](simulator/README.md) untuk menyetel kredensial secara lokal, mengirim batch, memeriksa hasil, dan menjalankan tes. Contoh payload ada di [`simulator/example_reading.json`](simulator/example_reading.json).
-
-**Kontrak:** `POST /api/v1/ponds/{pondId}/readings`, `X-Device-Key`, `recordedAt` dengan offset timezone, unit per parameter (`DO=mg/L`, `PH=null`, `TEMPERATURE=°C`, `SALINITY=ppt`). Respons HTTP `201` tidak otomatis berarti pembacaan valid: periksa `validationStatus`. Endpoint monitoring dapat dibaca dengan Bearer operator/manager, bukan kunci simulator.
-
-Untuk ESP32 fisik, lihat [`esp32/README.md`](esp32/README.md). Kontrak integrasi antarmodul ada di [`../docs/integration-contracts.md`](../docs/integration-contracts.md). Tidak ada prediksi AI maupun kontrol aerator otomatis dalam simulator ini.
-
-## Telemetry quality preflight (read-only)
-
-Setelah simulator mengirim pembacaan ke backend, jalankan preflight untuk mengaudit
-**riwayat yang benar-benar tersimpan**, bukan hanya respons POST. Pemeriksaan ini
-membaca endpoint `GET /api/v1/ponds/{pondId}/readings` per parameter, memakai
-Bearer token operator/manager. `X-Device-Key` **tidak** dapat membaca histori.
-Tidak ada panggilan POST, pelatihan model, atau prediksi yang disimpan.
-
-Buat token login dari kredensial lokal secara interaktif, tanpa memasukkan password
-atau Bearer token ke argumen CLI:
-
-```powershell
 $username = Read-Host 'Username operator/manager'
 $securePassword = Read-Host 'Password' -AsSecureString
 $password = [System.Net.NetworkCredential]::new('', $securePassword).Password
@@ -42,87 +59,37 @@ $env:NITRA_MONITORING_TOKEN = (Invoke-RestMethod `
 Remove-Variable password, body, securePassword
 ```
 
-Audit DO dengan interval sensor yang **benar-benar digunakan** (5 menit pada contoh
-ini) setelah terkumpul cukup riwayat; tiga pembacaan simulator berjarak dua detik
-**tidak cukup** untuk lolos pemeriksaan:
+With the dedicated demonstration pond and a five-minute publication interval, collect at least three hours of history (37 observations per continuously available parameter). Inspect each implemented parameter independently:
 
 ```powershell
-python -m iot.telemetry_preflight `
-  --pond-id P001 `
-  --parameter DO `
-  --interval-minutes 5 `
-  --output ai/artifacts/forecasting/iot-preflight-do.json
-
-# Jika perangkat memang mengirim per jam:
-python -m iot.telemetry_preflight --pond-id P001 --parameter ALL `
-  --interval-minutes 60 --max-age-minutes 75 `
-  --output ai/artifacts/forecasting/iot-preflight-hourly.json
-
+foreach ($parameter in @('PH', 'TEMPERATURE')) {
+  python -m iot.telemetry_preflight --pond-id P-HYBRID --parameter $parameter `
+    --interval-minutes 5 --expected-source-type iot --expected-source-id SEN-HYBRID-001 `
+    --output "ai/artifacts/forecasting/iot-preflight-$parameter.json"
+}
 Remove-Item Env:NITRA_MONITORING_TOKEN
 ```
 
-`--parameter ALL` memeriksa DO, pH, temperatur, dan salinitas secara terpisah;
-`--interval-minutes` mendukung 5 atau 60 dan toleransi default ±60 detik.
-Preflight memakai maksimal 100 pembacaan terbaru **per parameter** (batas API),
-memerlukan enam pembacaan berurutan dan konteks hingga tiga jam (atau lebih untuk
-cadence hourly). Tidak ada interpolasi atau pengisian gap.
+The 60-minute cadence is also supported with `--interval-minutes 60 --max-age-minutes 75`; the history window must match the actual device cadence. A short demonstration interval does not satisfy either cadence. `ALL` includes salinity, which is not measured here. The quality inspection uses at most 100 readings per parameter, checks six consecutive recent values and requires contextual history. Missing, stale, mixed-source, inconsistent or suspicious input can remain degraded or unavailable. Even a structurally ready history does not establish calibration, deployment eligibility or an operational prediction. The research AI model is not automatically enabled by physical telemetry.
 
-`inputStatus=unavailable` untuk input hilang, stale, invalid, duplikat, salah
-unit, atau cadence yang tidak konsisten. `inputStatus=degraded` untuk indikasi
-flatline/spike, konteks kurang lengkap, simulasi/manual, atau provenance tidak
-terverifikasi. Batas spike/range adalah **heuristik rekayasa**, bukan batas aman
-biologis. Unit pada payload hanya diverifikasi cocok dengan kontrak API, **bukan**
-bukti kalibrasi fisik sensor.
+## Verification
 
-**Kontrak provenance:** histori monitoring sekarang mengembalikan `deviceId`
-(untuk `sourceType=iot`) atau `sourceIdentifier` (untuk `simulation`/`manual`)
-pada setiap baris. Preflight menolak identitas yang tercampur di dalam satu
-riwayat parameter, walaupun `sourceType`-nya sama. Kamu dapat membatasi identitas
-sumber yang diharapkan:
+| Verification | Where it runs | What it establishes |
+| --- | --- | --- |
+| Native C++ tests | Development computer | Calibration math, rejection logic and JSON contract |
+| Firmware compilation | PlatformIO | Target build and dependency compatibility |
+| Existing Python unit tests | Development computer | Simulator and preflight behavior |
+| Existing HTTP integration tests | Docker | FastAPI and PostgreSQL ingestion with synthetic inputs |
+| Physical acceptance | ESP32, probes, reference instruments and backend | Wiring, actual sensing, calibration, connectivity, source identity and live display |
 
-```powershell
-# Riwayat dari simulator (bukan sensor fisik):
-python -m iot.telemetry_preflight `
-  --pond-id P001 --parameter DO --interval-minutes 5 `
-  --expected-source-type simulation --expected-source-id SIM-001 `
-  --output ai/artifacts/forecasting/iot-preflight-sim001.json
+See [testing and evidence](esp32/physical/TESTING.md) for commands, expected results and unexecuted hardware test records. Synthetic test results are not physical evidence.
 
-# Hanya ketika memang ada perangkat IoT terdaftar yang mengirim data:
-python -m iot.telemetry_preflight `
-  --pond-id P001 --parameter DO --interval-minutes 5 `
-  --expected-source-type iot --expected-source-id SEN-001
-```
+## Synthetic DO demonstration
 
-`ready` berarti **struktur dan kualitas input yang diperiksa lolos**, bukan
-klaim sensor terkalibrasi ataupun model siap digunakan. Bila backend masih memakai
-kontrak lama yang belum mengembalikan ID, preflight menandai
-`SOURCE_IDENTITY_UNAVAILABLE` dan tetap `degraded`. Identitas yang tercatat oleh
-API tidak membuktikan sensor fisik/kalibrasi, sehingga `sourceIdentityVerified=false`,
-`deploymentEligible=false`, dan `predictionStatus=unavailable` tetap berlaku.
-Model Random Forest Montería masih research-only dan belum kompatibel untuk
-inferensi live lima menit. Laporan JSON di `ai/artifacts/` diabaikan Git.
+The [DO dataset and replay guide](simulator/DO_REPLAY.md) describes the 37-point synthetic time series and local publisher. The physical node and the publisher use separate identities and keys in the existing Docker environment; the dedicated `P-HYBRID` pond isolates their history from earlier simulator runs. Only the DO publisher is permitted to send synthetic measurements to this pond. The general four-parameter simulator and Wokwi remain available for regression testing elsewhere, not for the hybrid demonstration.
 
-Tes offline tanpa backend atau kredensial:
+Use the existing manager/operator accounts. Salinity and TDS are excluded; no dummy values are inserted. Synthetic DO threshold events are demonstration evidence only and do not generate operational aeration recommendations. No prediction eligibility checks are bypassed.
 
-```powershell
-python -m unittest discover -s iot/simulator/tests -v
-python -m unittest discover -s iot/tests -v
-```
+## Limitations
 
-## End-to-end integration (disposable PostgreSQL database)
-
-Test ini menjalankan simulator → HTTP FastAPI → PostgreSQL → GET history →
-preflight, tanpa memakai kolam atau data demo. Runner membuat database test
-`nitra_iot_e2e_<random>`, menerapkan Alembic, menjalankan HTTP lokal dalam
-container, lalu menghapus hanya database sementara tersebut. Membutuhkan
-Docker Compose dan `.env` development; jangan jalankan pada server produksi.
-
-```powershell
-docker compose -f docker-compose.yml -f iot/e2e/compose.e2e.yml run --build --rm backend-iot-e2e
-```
-
-Tes mencakup normal, invalid (201 tetapi status `invalid`), partial, identitas
-sumber tercampur, stale, penolakan autentikasi/unit, serta timeout tanpa retry
-POST. Seluruh hasil harus mempertahankan `predictionStatus=unavailable` dan
-`deploymentEligible=false`; tidak ada penyimpanan prediksi atau perintah aerator.
-Tidak perlu token operator lokal: pengguna test dibuat hanya di database sementara.
+The prototype is restricted to its measured calibration interval, verified temperature range and freshwater bench conditions. Physical DO and salinity accuracy cannot be assessed because neither sensor is installed. Continuous pH probe immersion must be assessed against the purchased electrode specifications. No physical safety certification, production reliability, automatic aeration or AI operational readiness is claimed.
