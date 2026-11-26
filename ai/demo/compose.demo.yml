@@ -1,0 +1,16 @@
+# Local demonstration worker. Use with the root docker-compose.yml.
+services:
+  demo-ai:
+    build:
+      context: .
+      dockerfile: ai/demo/Dockerfile
+    working_dir: /workspace
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nitra}:${POSTGRES_PASSWORD:-change_this_local_only}@db:5432/${POSTGRES_DB:-nitra}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./:/workspace:ro

@@ -6,8 +6,10 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.hybrid import POND_ID
 from app.models import Measurement, Pond, Prediction, Reading, Threshold
 from app.schemas.monitoring import EXPECTED_UNITS, ParameterCode
+from app.services.demo_forecast import current_demo_prediction, demo_version, history
 from app.services.monitoring import MAX_FUTURE_SKEW, PLAUSIBLE_RANGES, _utc
 
 
@@ -68,6 +70,17 @@ def record_prediction(
     recorded_at = _utc(source.recorded_at)
     if not generated_at - timedelta(minutes=max_input_age) <= recorded_at <= generated_at:
         raise ValueError("source measurement is stale or after prediction generation")
+
+    if pond_id == POND_ID or model_version.startswith("demo-do-"):
+        if (pond_id != POND_ID or parameter_code is not ParameterCode.DO
+                or not demo_version(model_version) or horizon_minutes != 60):
+            raise ValueError("Invalid demonstration forecast scope")
+        origin = history(db, datetime.now(timezone.utc))["readings"][-1]
+        origin_at = datetime.fromisoformat(origin["recordedAt"])
+        if (origin["readingId"] != source_reading_id
+                or not origin_at <= generated_at <= origin_at + timedelta(seconds=60)
+                or target_at != origin_at + timedelta(hours=1)):
+            raise ValueError("Demonstration forecast must match current history origin")
 
     threshold = db.scalar(
         select(Threshold).where(
@@ -139,6 +152,8 @@ def get_latest_predictions(
                 and generated_at >= now - timedelta(minutes=max_age)
                 and target_at > now
             )
+            if pond_id == POND_ID or latest.model_version.startswith("demo-do-"):
+                usable = usable and current_demo_prediction(db, latest, now)
             if usable:
                 item["predictedValue"] = float(latest.predicted_value)
                 item["generatedAt"] = generated_at

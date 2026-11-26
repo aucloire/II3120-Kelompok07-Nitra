@@ -50,6 +50,10 @@ python -m ai.demo.inference --history ai/artifacts/demo-do-data/example-history.
 
 Training and inference must use matching NumPy and scikit-learn versions. The manifest records the versions, dataset SHA-256, artifact SHA-256, feature schema, model identity, and evaluation results.
 
+## Backend demonstration
+
+To publish forecasts using stored synthetic DO measurements, follow the [backend integration guide](BACKEND_INTEGRATION.md). The offline inference command above never writes to the backend.
+
 ## Dataset and evaluation design
 
 The generator creates 60 independent 24-hour artificial scenarios at five-minute intervals (17,280 observations). Each scenario includes varying rates of stable, falling, and recovering DO, with periodic variation and random observation noise. The generation seed and scenario membership are fixed by `synthetic-do-v1`. Training validates the input file against the generator, so it cannot accidentally treat an external field dataset as synthetic DO.
@@ -84,7 +88,7 @@ The JSON input is an object with `pondId: P-HYBRID` and `readings`, containing e
 
 The nominal interval is 300 seconds with a 30-second tolerance both between adjacent readings and relative to the grid anchored at the last reading. The last reading must be at most five minutes old relative to the evaluation time. Future timestamps, missing or duplicate readings, mixed identities, invalid values, incorrect units, and incompatible artifacts are refused. The five-second accelerated replay is not valid model input. No interpolation, gap filling, or prediction clipping is performed.
 
-The forecast target is 60 minutes after the latest accepted observation, not 60 minutes after an arbitrary later inference time. The result preserves both the forecast origin (`asOf`) and the actual evaluation time (`inferredAt`). For a future backend integration, use the existing internal prediction service with this distinction intact. The example IDs are offline placeholders, not database reading IDs. Do not persist these example predictions as live records.
+The forecast target is 60 minutes after the latest accepted observation, not 60 minutes after an arbitrary later inference time. The result preserves both the forecast origin (`asOf`) and the actual evaluation time (`inferredAt`). The backend integration uses the existing internal prediction service with this distinction intact. The example IDs are offline placeholders, not database reading IDs. Do not persist these example predictions as live records.
 
 ## Test cases
 
