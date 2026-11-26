@@ -1,47 +1,47 @@
-# Nitrá — Backend Acceptance Test Plan
+# Nitrá backend acceptance tests
 
-## Tujuan
+## Purpose
 
-Memverifikasi integrasi REST API BAB 3.3 Deliverable 2 berdasarkan skenario operasional, tanpa mengklaim bahwa model AI maupun controller aerator fisik sudah terhubung.
+Verify the original business REST API operations from Chapter 3.3 of the service-design report using isolated operational scenarios. These tests verify backend behavior, not physical sensor calibration, physical aerator execution, or model accuracy.
 
-## Prasyarat
+## Preconditions
 
-- Authorization beserta migration `a3c01f6e2d94` telah diterapkan.
-- PostgreSQL dan FastAPI container tersedia dalam development Compose.
-- Pengujian otomatis memakai akun dan pembacaan **sintetis khusus tes**, bukan data lapangan.
-- Jalur PostgreSQL membuat database baru bernama `nitra_acceptance_<acak>` melalui role Docker yang punya izin `CREATE DATABASE`, menjalankan Alembic, kemudian menghapus database tersebut.
-- **Jangan** menggunakan database `nitra` untuk operasi reset/truncate acceptance test.
+- Configure the development `.env` and apply the existing Alembic migrations, including the authorization revision `a3c01f6e2d94`.
+- Start the PostgreSQL and FastAPI services in Docker Compose.
+- Use the test-specific synthetic readings and accounts in the acceptance fixtures. No field data is needed.
+- The PostgreSQL runner creates a randomly named `nitra_acceptance_...` database using a Docker database role with `CREATE DATABASE` permission, applies Alembic, and drops only that temporary database.
+- Never reset or truncate the working `nitra` database for acceptance testing.
 
-## Skenario dan bukti yang harus dicatat
+## Acceptance matrix
 
-| ID | Requirement D2 | Skenario dan input | Hasil yang diharapkan | Hasil aktual | Status | Bukti |
-|---|---|---|---|---|---|
-| AC-01 | TR-N08, TR-F01 | Login manager/operator, akses tanpa token, pembatasan role | 200 dengan Bearer valid, 401 tanpa token, 403 jika operator melakukan aksi manager | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-02 | TR-F01–TR-F04, TR-F07, TR-N05 | DO 3,2 pada threshold minimal 4,0; lanjut DO 5,1 | Alert aktual aktif, rekomendasi recheck/evaluate_aeration, lalu alert resolved | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-03 | TR-F08, TR-F12 (parsial), TR-N09 (parsial) | Buat tugas, update operator, command ON manager, recheck DO 5,0 | Audit tindakan, evaluasi improved, command queued/idempotent, fisik belum diverifikasi | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-04 | TR-N01, TR-N05, TR-N07 | DO tidak masuk akal; pH stale; parameter lainnya hilang | Status unavailable; tidak mengirim alert aktual palsu | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-05 | TR-F06, TR-N07 | Belum ada model/hasil prediksi untuk empat parameter | GET 200 dengan tiap predictionStatus unavailable, tanpa angka fiktif | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-06 | TR-F09, TR-F11, TR-N03 | Data simulation vs iot; laporan manual aerator | Source terpisah; status controller unknown; data perangkat hanya dari iot | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-07 | Kontrak BAB 3.3 | Inspeksi path/method melalui OpenAPI | Tepat 18 endpoint bisnis D2; endpoint auth tambahan tetap terpisah | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
-| AC-08 | Pengamanan pelaksanaan uji | Target database di luar lingkungan development Docker | Runner menolak target yang tidak aman tanpa mengubah database | Lulus pada pytest lokal (laporan pengembang) | Lulus lokal; evidence tertunda | Belum diarsipkan |
+Record the actual result, status, and evidence for each execution using the [verification instructions](README.md). All thresholds and measurements below are illustrative test inputs, not aquaculture operating guidance.
 
-Nilai DO/threshold dan konteks pada pengujian ini adalah **ilustrasi teknis**, bukan rekomendasi biologis umum.
+| ID | Requirement | Scenario and input | Expected result | Actual result | Status | Evidence |
+|---|---|---|---|---|---|---|
+| AC-01 | TR-N08, TR-F01 | Log in as manager and operator. Read with and without a token, then attempt a manager-only operation as operator. | HTTP 200 with authorized access, 401 without credentials, and 403 for a prohibited operator operation. | Not recorded for this run | Not run | Pending |
+| AC-02 | TR-F01–TR-F04, TR-F07, TR-N05 | Set a minimum DO threshold of 4.0. Ingest DO 3.2 followed by 5.1. | Actual alert becomes active with recheck and aeration-evaluation recommendations, then resolves on the in-range reading. | Not recorded for this run | Not run | Pending |
+| AC-03 | TR-F08, TR-F12 (partial), TR-N09 (partial) | Create a task, update it as operator, queue an ON command as manager, and record a DO recheck of 5.0. | Action history and audit records are retained. Evaluation is improved where the linked actual baseline permits it. The command remains queued and idempotent without a controller. Physical state is unverified. | Not recorded for this run | Not run | Pending |
+| AC-04 | TR-N01, TR-N05, TR-N07 | Ingest implausible DO, stale pH, and omit other parameters. | Unavailable status is explicit. No false actual alert from invalid data. | Not recorded for this run | Not run | Pending |
+| AC-05 | TR-F06, TR-N07 | Read predictions in the isolated database before publishing any prediction. | HTTP 200 with `predictionStatus=unavailable` and `predictedValue=null` for all four parameters. | Not recorded for this run | Not run | Pending |
+| AC-06 | TR-F09, TR-F11, TR-N03 | Ingest simulated and IoT readings, then record a manual aerator context report. | Provenance stays distinct. Controller status stays unknown in the fixture. Device activity reflects IoT input only. | Not recorded for this run | Not run | Pending |
+| AC-07 | Chapter 3.3 contract | Inspect OpenAPI method/path pairs. | All 18 original business operations exist. Additional authentication and supporting endpoints remain separate. | Not recorded for this run | Not run | Pending |
+| AC-08 | Safe acceptance execution | Supply a database target outside the permitted development Docker environment. | Runner refuses the unsafe target without modifying its database. | Not recorded for this run | Not run | Pending |
 
-## Menjalankan tes
+## Run the tests
 
-Tes acceptance cepat dengan SQLite terisolasi:
+Quick acceptance tests with an isolated SQLite fixture:
 
 ```powershell
 docker compose exec backend pytest -q tests/test_acceptance_workflow.py
 ```
 
-Tes integrasi PostgreSQL dengan database sementara dan migration sesungguhnya:
+PostgreSQL acceptance with the actual migrations and a temporary database:
 
 ```powershell
 docker compose exec backend python -m app.scripts.run_acceptance
 ```
 
-Pemeriksaan seluruh backend:
+Full backend checks:
 
 ```powershell
 docker compose exec backend pytest -q
@@ -49,14 +49,10 @@ docker compose exec backend ruff check app tests
 docker compose exec backend alembic current
 ```
 
-## Status verifikasi terkini
+Run these commands from the repository root with the backend running. The automated tests use their own fixtures rather than the live demonstration history.
 
-Pengembang telah melaporkan bahwa keseluruhan tes backend lulus pada lingkungan Docker lokal setelah koreksi AC-07. **Log terminal, tanggal lengkap eksekusi, commit hash, dan hasil runner PostgreSQL perlu dilampirkan** sebelum matriks di atas ditandai lulus sebagai bukti pengujian Nitrá. Status tabel mencerminkan laporan kelulusan pytest lokal dari pengembang, **bukan** verifikasi independen atau bukti bahwa runner PostgreSQL/CI sudah lulus.
+## Evidence and scope
 
-GitHub Actions menjalankan unit/API test, linting, serta pengujian migration/acceptance pada PostgreSQL sementara. Status workflow harus dilihat pada tab Actions setelah patch CI diterapkan dan didorong ke branch terkait; adanya YAML saja tidak membuktikan workflow lulus.
+Earlier local Docker pytest success was reported by the developer. It is not a substitute for archived terminal output from the current commit. Capture the command, output, date, commit hash, environment and tester. Store appropriate redacted evidence under `docs/evidence/` or reference a controlled evidence location. Check CI results on GitHub Actions independently of local results. An existing workflow file is not proof of a successful run.
 
-## Dokumentasi hasil pengujian
-
-Isi kolom **Hasil aktual** dan **Status** setelah pengujian di laptop selesai. Simpan keluaran terminal, screenshot respons di Swagger, atau log hasil acceptance ke `docs/evidence/` sebagai bukti. Jangan memakai hasil tes SQLite untuk mengklaim konektivitas PostgreSQL, AI lapangan, atau keberhasilan aktivasi aerator fisik.
-
-**Tidak tercakup:** akurasi model AI (TR-N02: MAE/RMSE), pembentukan alert prediktif yang nyata, pemrosesan konfirmasi controller aerator, hardware IoT, dan pengujian UI. Semuanya memerlukan implementasi/integrasi komponen terkait.
+The matrix above intentionally starts blank for a new acceptance run. For model MAE/RMSE, predictive alerts, software-controller acknowledgments, and browser workflows, see [AI demonstration verification](ai-demonstration.md). For physical sensor assembly, calibration, and hardware acceptance, use the [IoT testing guide](../../iot/esp32/physical/TESTING.md). Do not use SQLite or synthetic test success as proof of PostgreSQL connectivity, field forecasting accuracy, or physical aerator effectiveness.

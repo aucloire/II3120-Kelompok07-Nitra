@@ -1,39 +1,42 @@
-# Nitrá — HTTP Telemetry Simulator
+# Nitrá HTTP telemetry simulator
 
-Simulator **development-only** ini menghasilkan data air sintetis dan memanggil endpoint backend yang sudah ada. Ini **bukan** pembacaan perangkat IoT fisik, **bukan** inferensi AI, dan tidak mengirim perintah aerator. Backend menolak sumber `simulation` di luar `APP_ENV=development`.
+This development-only simulator generates synthetic water-quality readings and submits them to the existing ingestion API. It does not read physical sensors, perform AI inference, or issue aerator commands. The backend rejects simulation sources outside `APP_ENV=development`.
 
-## Menjalankan dari root repo (PowerShell)
+For the integrated AI demonstration, use the [synthetic pond scenario runner](../../ai/demo/README.md) instead. **Run the examples below only against an isolated local regression database.** They use P001 with `SIM-001` and may include salinity or short measurement intervals. Mixing these records into the integrated P001 history can invalidate forecasts and prevent scenario advancement. Do not send this simulator to P-HYBRID.
 
-Pastikan `.env` berisi `APP_ENV=development` dan `NITRA_INGEST_API_KEY` acak sepanjang setidaknya 16 karakter (jangan gunakan placeholder dari `.env.example`):
+## Setup and execution
+
+From the repository root in PowerShell, configure `.env` with `APP_ENV=development` and a random `NITRA_INGEST_API_KEY` of at least 16 characters rather than the example placeholder. Use the separate Compose project below to create an independent named database volume. Stop all demo workers and the main development containers before using the same localhost ports. Do not use this project name if it already belongs to a different application.
 
 ```powershell
-docker compose up -d db backend
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.scripts.seed_demo
+docker compose stop
+docker compose -p nitra-iot-regression up -d db backend
+docker compose -p nitra-iot-regression exec backend alembic upgrade head
+docker compose -p nitra-iot-regression exec backend python -m app.scripts.seed_demo
 python -m pip install -r iot/simulator/requirements.txt
 
-# Tampilkan payload contoh tanpa API key dan tanpa koneksi jaringan.
+# Preview a payload without credentials or network access.
 python -m iot.simulator.send_readings --dry-run
 
-# Ambil key yang sudah terpasang di .env, tanpa mencetaknya ke terminal.
+# Load the configured key without printing it.
 $env:NITRA_SIMULATION_API_KEY = ((Get-Content .env | Where-Object { $_ -like 'NITRA_INGEST_API_KEY=*' } | Select-Object -First 1) -split '=', 2)[1]
 
-# Kirim tiga pembacaan sintetis, setiap dua detik.
+# Send three synthetic readings at two-second intervals.
 python -m iot.simulator.send_readings --mode normal --count 3 --interval-seconds 2
 ```
 
-`NITRA_SIMULATION_API_KEY` **hanya ada di environment proses pengirim**, bukan nama konfigurasi backend. Backend menggunakan `NITRA_INGEST_API_KEY` untuk development jika `NITRA_SIMULATION_API_KEYS_JSON` kosong. Jika mapping JSON per-source diaktifkan, isi environment pengirim dengan key untuk `SIM-001` yang cocok; fallback umum tidak dipakai. Jangan memasukkan secret ke argumen CLI, Git, atau screenshot. Sesudah pengujian, jalankan `Remove-Item Env:NITRA_SIMULATION_API_KEY`.
+`NITRA_SIMULATION_API_KEY` is an environment variable for the sender process, not the backend configuration name. The backend uses the development fallback `NITRA_INGEST_API_KEY` if `NITRA_SIMULATION_API_KEYS_JSON` is empty. With a source-specific mapping, supply the corresponding key for `SIM-001` instead. Never put secrets in CLI arguments, Git, or screenshots. After the test, run `Remove-Item Env:NITRA_SIMULATION_API_KEY`.
 
-## Mode pengiriman
+## Sending modes
 
-| `--mode` | Data sintetis | Ekspektasi respons |
+| `--mode` | Synthetic input | Expected response |
 |---|---|---|
-| `normal` (default) | DO, pH, suhu, salinitas bervariasi ringan | HTTP 201, `validationStatus=valid` |
-| `low_do` | DO rendah (~2 pada skala mg/L), parameter lain normal | 201, `valid`; **warning aktual bergantung konfigurasi threshold kolam** |
-| `partial` | Hanya DO dan pH | 201, `valid` |
-| `invalid` | DO `-1` (di luar engineering range backend) | 201, `invalid` — sengaja untuk uji validasi |
+| `normal` (default) | Small variations in DO, pH, temperature and salinity | HTTP 201, `validationStatus=valid` |
+| `low_do` | Low DO (approximately 2 mg/L), other parameters normal | HTTP 201, `valid`. An actual alert depends on the configured threshold |
+| `partial` | DO and pH only | HTTP 201, `valid` |
+| `invalid` | DO `-1`, outside the backend engineering range | HTTP 201, `invalid` intentionally |
 
-Contoh mode uji:
+Examples for the isolated regression database:
 
 ```powershell
 python -m iot.simulator.send_readings --mode partial
@@ -42,29 +45,38 @@ python -m iot.simulator.send_readings --mode low_do
 python -m iot.simulator.send_readings --base-url http://localhost:8002 --pond-id P001 --source-id SIM-001 --count 5 --interval-seconds 60
 ```
 
-Timestamp `recordedAt` dihasilkan setiap batch menggunakan waktu UTC dengan offset, bukan memakai timestamp statis di `example_reading.json`. Simulator selalu menulis `sourceType=simulation` dan `sourceIdentifier` (tidak pernah `deviceId`). Pembuatan data hanyalah variasi sintetis deterministik, bukan estimasi sensor atau model kualitas air.
+Each outgoing reading uses its actual UTC send-time timestamp with an offset, not the static timestamp in `example_reading.json`. It always includes `sourceType=simulation` and `sourceIdentifier`, never `deviceId`. Deterministic variations are illustrative, not sensor estimates or a calibrated water-quality model.
 
-## Kegagalan, duplikasi, dan verifikasi
+## Failures and verification
 
-- `401` berarti autentikasi ditolak; periksa key di kedua sisi. `404` berarti kolam belum tersedia. `409` berarti kolam nonaktif. `422` berarti payload/kontrak tidak sesuai. `503` perlu ditangani sebagai kegagalan, bukan sukses.
-- Hanya kegagalan **pembentukan koneksi** yang di-retry terbatas (`--connect-retries`, default 2). Jika terjadi *read/write timeout* setelah POST mungkin dikirim, atau menerima respons non-201, simulator **tidak mengulang POST otomatis**, karena endpoint belum memiliki idempotency key. Periksa histori sebelum mengirim ulang manual.
-- Periksa `readingId` dan `validationStatus` pada output. Mode `invalid` memang dapat tersimpan sebagai reading invalid; jangan menafsirkan status HTTP 201 sebagai data aman.
-- Untuk memeriksa latest/history, gunakan dashboard atau `GET /api/v1/ponds/P001/readings/latest` dengan `Authorization: Bearer <token operator/manager>`. `X-Device-Key` tidak memberi akses membaca histori.
-- Membuat alarm berbasis pembacaan `low_do` pada kolam demo **bukan** bukti sensor fisik mendeteksi kondisi air berbahaya.
+- HTTP 401 indicates rejected authentication. Check the matching keys. HTTP 404 indicates a missing pond, 409 an inactive pond, and 422 a contract violation. Treat 503 as a failure.
+- Only connection-establishment failures are retried within a limit (`--connect-retries`, default 2). After an ambiguous read/write timeout or a non-201 response, the simulator does not automatically repeat the POST because the ingestion endpoint has no idempotency key. Inspect history before manually resending.
+- Check `readingId` and `validationStatus`. The invalid mode can store an invalid reading with HTTP 201. Storage success is not evidence of safe water quality.
+- Inspect the dashboard or `GET /api/v1/ponds/P001/readings/latest` with a manager/operator bearer token. The ingestion key does not authorize history reads.
+- A low-DO alert from this simulator is not evidence of physical detection.
 
-## Tes
+## Testing
 
 ```powershell
 python -m unittest discover -s iot/simulator/tests -v
 python -m iot.simulator.send_readings --help
 ```
 
-Tes memakai `httpx.MockTransport`, sehingga tidak mengirim data ke backend. Folder `iot/esp32` tetap terpisah hingga perangkat dan sensor sungguhan tersedia.
+The unit tests use `httpx.MockTransport` without sending data to the backend. Physical hardware acceptance is separate.
 
-## Audit pembacaan tersimpan
+## Inspect stored telemetry
 
-Setelah mengirim simulasi, jalankan `python -m iot.telemetry_preflight`
-untuk memeriksa histori melalui Bearer operator. Petunjuk login, contoh perintah,
-dan keterbatasan provenance ada di [`../README.md`](../README.md).
-Tiga POST sintetis berjarak dua detik tidak memenuhi cadence lima menit;
-status `unavailable` dalam kondisi itu adalah hasil pengamanan yang benar.
+Use `python -m iot.telemetry_preflight` with a monitoring bearer token. See the [IoT guide](../README.md) for login instructions, example commands and provenance limitations. Three synthetic POST requests two seconds apart do not meet the five-minute cadence. An unavailable result in this case is the intended safety behavior.
+
+## Return to the integrated demonstration
+
+Stop any legacy sender or Wokwi relay first. With the same root repository and `.env`, stop the isolated project and restart your normal development project:
+
+```powershell
+docker compose -p nitra-iot-regression down
+docker compose up -d db backend frontend
+```
+
+This does not delete either project's database volume. Check the active backend URL before resuming the integrated demo worker. If the default ports were changed, adjust the sender's `--base-url` to match the isolated backend while testing.
+
+For heuristic preview curves and separate HTTP regression scenarios, see [scenario-based simulation](SCENARIOS.md). For the hybrid pond's dedicated DO source, see [DO replay](DO_REPLAY.md).
