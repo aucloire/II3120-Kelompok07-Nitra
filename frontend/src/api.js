@@ -86,12 +86,7 @@ export const nitraApi = {
   }),
 };
 
-export function formatWib(value, options = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour12: false, ...options }).format(date);
-}
+export { formatWib } from './formatWib.js';
 
 export function safeNumber(value, decimals = 1) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(decimals) : '—';
