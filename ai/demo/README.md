@@ -135,11 +135,105 @@ The following cases can be used in an acceptance or verification report. Record 
 | Manifest version mismatch | Train and infer with the same Python environment or Docker image. |
 | Stale example | Use the offline `--as-of-latest` option shown above. |
 | History cadence error | Supply nominal five-minute history, not accelerated five-second replay data. |
-| Source or parameter mismatch | Use DO from the registered synthetic source for the selected demonstration pond. Do not relabel physical data. |
+| Source or parameter mismatch | Use the registered synthetic source and model for the selected demonstration parameter and pond. Do not relabel physical data. |
 | Artifact checksum mismatch | Recreate a trusted local model in a new directory. Do not bypass verification. |
 
-## Integration status
+## Integration
 
-This package is an offline demonstration model, not a background inference service. The backend prediction writer, dashboard rendering, seeded workflow, and aerator simulation are separate integration concerns. No HTTP contract, database schema, frontend code, or hardware control behavior is changed by this package.
+The demonstration models are integrated through the existing local prediction writer, scenario runner and dashboard. See the [backend integration guide](BACKEND_INTEGRATION.md) for the DO publisher and [aerator demonstration](AERATOR_DEMONSTRATION.md) for the software controller. Inference does not control hardware.
 
 For the complete pre-hardware demonstration with synthetic DO, pH and temperature, see [Demo history](DEMO_HISTORY.md).
+
+## Additional synthetic parameter forecasts
+
+The software demonstration also supports independently trained pH and temperature models on P001. The existing DO model and its artifacts are unchanged. The physical hybrid pond does not accept these synthetic models for its pH or temperature sensor channels. Salinity remains unavailable.
+
+### Training
+
+From the repository root in PowerShell, reuse the AI research image that trained the DO model:
+
+```powershell
+$repo = (Get-Location).Path
+docker run --rm `
+  --mount "type=bind,source=$repo,target=/workspace" `
+  -w /workspace `
+  nitra-ai-research:local `
+  python -m ai.demo.auxiliary
+```
+
+Each parameter has 60 independently generated artificial trajectories with 288 observations at a nominal five-minute cadence. Complete trajectories are split into 36 training, 12 validation and 12 test scenarios. Ridge and Random Forest predict the change from the most recent observation using 12 causal lags and derived features. Selection is by validation MAE against persistence. A learned model must beat persistence on validation before it can be exported. The selected model is refitted on training and validation scenarios, then evaluated on the held-out test scenarios. No physical observations are used.
+
+Outputs are stored in `ai/artifacts/demo-aux-models/ph/` and `ai/artifacts/demo-aux-models/temperature/`. Each contains `trajectories.json`, `model.joblib` and `manifest.json` with the training configuration, metrics and checksums. The output directories must be new or empty. To train one parameter, use `--parameter PH` or `--parameter TEMPERATURE`. To retain older artifacts, use `--output-root` with a new path and pass that same path to the publisher. Do not commit generated artifacts or load artifacts from an untrusted source.
+
+Reference results from NumPy 2.3.5 and scikit-learn 1.8.0:
+
+| Parameter | Selected model | Test persistence MAE | Test model MAE | Improvement |
+| --- | --- | ---: | ---: | ---: |
+| pH | Random Forest | 0.1254 | 0.0514 | 59.01% |
+| Temperature (°C) | Random Forest | 0.4947 | 0.1946 | 60.67% |
+
+These metrics describe performance on the artificial generator only. The live synthetic scenario publisher holds pH and temperature constant while changing DO. It does not reproduce every training regime. No claim of physical accuracy or operational benefit is justified by these experiments.
+
+### Running the demonstration
+
+Use the existing [scenario runner](SCENARIO_RUNNER.md) with the optional auxiliary model root. Stop other forecast and scenario publishers first. In a separate terminal run:
+
+```powershell
+docker compose -f docker-compose.yml `
+  -f ai/demo/compose.demo.yml `
+  run --rm demo-ai `
+  python -m app.scripts.run_demo_scenario `
+    --mode hold `
+    --aux-model-root ai/artifacts/demo-aux-models `
+    --trusted-local-artifacts `
+    --watch
+```
+
+Use `--mode decline` or `--mode recover` to change the DO scenario. Add `--catch-up` only if the runner reports missing intervals. The current five-minute grid and publication window are unchanged. The existing one-shot or watch command `app.scripts.run_demo_forecast --pond-id P001` also accepts `--aux-model-root`. If a reading is too old for publication, wait for the next live origin. The optional flag keeps existing DO-only commands compatible.
+
+The publisher uses a separate transaction for each auxiliary model. A missing or incompatible artifact or history makes that parameter unavailable for new publication without blocking the other model or DO. The API validates each forecast against its current source history and the matching parameter-specific model version. pH uses a null unit and temperature uses °C. The auxiliary feature domain is 0–14 for pH and 0–40°C for temperature. These are implementation bounds, not safe biological ranges. Physical observations, other ponds, salinity and invalid or stale histories are rejected. Forecasts use the existing API and threshold assessment. Persisted predictive alerts and associated aerator decision support remain DO-specific. No model can issue an aerator command.
+
+### Verification
+
+```powershell
+docker run --rm `
+  --mount "type=bind,source=$repo,target=/workspace" `
+  -w /workspace `
+  -e NITRA_DEMO_TEST_AUX_ROOT=/workspace/ai/artifacts/demo-aux-models `
+  nitra-ai-research:local `
+  python -m unittest discover -s ai/demo/tests -v
+
+docker compose -f docker-compose.yml `
+  -f ai/demo/compose.demo.yml `
+  run --rm `
+  -e NITRA_DEMO_TEST_MODEL_DIR=/workspace/ai/artifacts/demo-do-model `
+  -e NITRA_DEMO_TEST_AUX_ROOT=/workspace/ai/artifacts/demo-aux-models `
+  demo-ai python -m pytest -q `
+    backend/tests/test_demo_auxiliary.py `
+    backend/tests/test_demo_forecast.py `
+    backend/tests/test_demo_history.py `
+    backend/tests/test_demo_scenario.py `
+    backend/tests/test_demo_predictive_alerts.py `
+    backend/tests/test_demo_aerator.py
+```
+
+The expected counts are 30 AI tests and 59 backend demonstration tests. Without the auxiliary environment variable the AI tests train temporary models, while the backend artifact-dependent case is skipped in the ordinary backend image.
+
+| ID | Objective | Input or procedure | Expected result | Evidence |
+| --- | --- | --- | --- | --- |
+| AI-AUX-01 | Reproducible disjoint scenarios | Generate twice for each parameter | Identical data, 60 distinct trajectories per parameter | `test_disjoint_reproducible_scenarios` |
+| AI-AUX-02 | Independent selection | Inspect fitted manifests | Learned model wins validation MAE and records test metadata | `test_validation_selection_and_test_metadata` |
+| AI-AUX-03 | Numerical inference | Twelve valid synthetic observations per parameter | Matching units and 60-minute target, no writes | `test_inference_correct_parameter_and_units` |
+| AI-AUX-04 | Artifact isolation | Wrong parameter artifact or absent trust flag | Refused | `test_cross_parameter_and_untrusted_artifacts_rejected` |
+| AI-AUX-05 | Scope isolation | Physical pond or source | Refused | `test_physical_pond_and_wrong_sources_rejected` |
+| AI-AUX-06 | pH validation | Missing unit field or out-of-range value | Refused | `test_explicit_ph_unit_and_range_required` |
+| AI-AUX-07 | Unsupported parameter | Salinity | Refused | `test_salinity_not_supported` |
+| AI-AUX-08 | Artifact preservation | Train into existing directory | Refused | `test_no_overwrite` |
+| BE-AUX-01 | Independent publication | Seed P001 and publish pH and temperature | Only those forecasts are available | `test_parameter_independent_publication` |
+| BE-AUX-02 | Version isolation | pH with a temperature model version | Refused | `test_bad_parameter_version_rejected` |
+| BE-AUX-03 | Scope | Request hybrid pH or temperature or P001 salinity history | Refused | `test_hybrid_and_salinity_history_rejected` |
+| BE-AUX-04 | Independent read-side validity | Invalidate newest pH measurement | pH hidden, temperature remains valid | `test_bad_ph_input_hides_only_ph_forecast` |
+| BE-AUX-05 | Actual model persistence | Seed fresh P001 and publish each trusted artifact twice | One prediction per parameter and origin | `test_real_auxiliary_models_and_idempotency` |
+| MAN-AUX-01 | Browser integration | Start the three-model runner with fresh P001 history, log in and select P001 | Three numerical demonstration forecasts, salinity unavailable, no automatic aerator command | Screenshot of metrics and trend charts, publisher output |
+
+Preconditions for automated tests are the documented Python environment and the isolated test fixtures. The real-model integration test requires the trusted artifacts. Browser testing requires the running local services, authenticated user, seeded P001 history and successful model publication. Record actual results, pass/fail/skip status and terminal or screenshot evidence from the executed tests rather than copying expected values as observed results.

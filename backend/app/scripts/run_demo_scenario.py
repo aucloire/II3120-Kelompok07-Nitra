@@ -14,7 +14,7 @@ from app.core.hybrid import DEMO_POND_ID, DEMO_SOURCE_ID
 from app.db import get_sessionmaker
 from app.models import Measurement, MeasurementEvidence, Pond, Reading
 from app.schemas.monitoring import ReadingCreate
-from app.scripts.run_demo_forecast import run_once
+from app.scripts.run_demo_forecast import run_auxiliary, run_once
 from app.scripts.seed_demo_history import DEFAULT_THRESHOLDS
 from app.services.demo_forecast import INTERVAL, enabled, history
 from app.services.monitoring import _utc, save_reading
@@ -104,6 +104,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=MODES, default="hold")
     parser.add_argument("--model-dir", type=Path, default=Path("ai/artifacts/demo-do-model"))
+    parser.add_argument("--aux-model-root", type=Path,
+                        help="Optional root containing ph/ and temperature/ self-trained artifacts")
     parser.add_argument("--trusted-local-artifacts", action="store_true")
     parser.add_argument("--catch-up", action="store_true", help="Generate missed synthetic intervals explicitly")
     parser.add_argument("--watch", action="store_true", help="Continue on the existing five-minute grid")
@@ -132,6 +134,9 @@ def main() -> None:
                         db.rollback()
                         forecast = {"status": "unavailable", "reason": str(exc), "writesPerformed": False}
                     print(json.dumps(forecast, allow_nan=False), flush=True)
+                if args.aux_model_root is not None:
+                    for forecast in run_auxiliary(args.aux_model_root):
+                        print(json.dumps(forecast, allow_nan=False), flush=True)
             else:
                 print(json.dumps({"status": "waiting_for_next_origin", "nextRecordedAt": result["nextRecordedAt"]}), flush=True)
         if not args.watch:
