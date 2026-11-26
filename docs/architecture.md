@@ -1,27 +1,46 @@
-# Arsitektur Nitrá
+# Nitrá architecture
 
-**Sumber perancangan**: Deliverable 2 final, terutama BAB 3.1–3.4. Implementasi ini tidak menggantikan BPMN, SOAML, atau kontrak D2.
+The service design follows the BPMN, SOAML and business API contract in the course design report. This guide describes the implemented prototype and its integration boundaries. It does not replace the design contract.
 
-## Arsitektur prototipe
+## Application architecture
 
-- Deployment development: modular monolith berbasis FastAPI, PostgreSQL, React/Vite, serta ESP32 atau simulator yang terpisah.
-- Tujuh layanan SOAML direalisasikan sebagai modul logis. Tidak harus berupa tujuh container atau microservice.
-- Ada 18 endpoint bisnis pada prefix `/api/v1`, sesuai D2 BAB 3.3. Penilaian aktual disajikan bersama `GET /ponds/{pondId}/readings/latest`, bukan endpoint assessment terpisah.
-- Endpoint teknis `/health`, `/ready`, `/api/v1/auth/login`, dan `/api/v1/auth/me` berada di luar 18 endpoint bisnis D2.
-- Training AI direncanakan offline. Endpoint prediksi membaca hasil yang disimpan; `GET` tidak melatih model.
-- Penilaian aktual dan peringatan tetap dapat berfungsi saat model AI tidak tersedia. Readiness dan freshness prediksi ditangani per parameter.
-- Tidak ada keputusan otomatis untuk menyalakan aerator. `202 Accepted` hanya berarti command diantrekan, bukan motor menyala atau keadaan fisik diverifikasi.
+- Local deployment uses a FastAPI modular monolith, PostgreSQL, React/Vite, and a separate ESP32 or software telemetry source. The seven SOAML services are logical modules rather than seven independently deployed microservices.
+- The 18 documented business endpoints are under `/api/v1`. Actual assessment is provided by `GET /ponds/{pondId}/readings/latest` rather than a separate assessment route. Authentication, staff, notifications, `/health` and `/ready` provide supporting functionality.
+- Train the three synthetic models offline. An opt-in development worker publishes forecasts through the existing internal prediction service. GET requests read stored results rather than training or loading an estimator.
+- Actual assessments remain available independently of AI. Forecast readiness, source compatibility, and freshness are evaluated per parameter. Missing or invalid data does not mean safe water quality.
+- No AI output automatically authorizes aeration. Users confirm commands. `202 Accepted` indicates queuing, not execution or verified physical state.
 
-## Status implementasi backend
+## Implemented components
 
-| Komponen | Status | Batasan |
+| Component | Functionality | Boundary |
 |---|---|---|
-| Monitoring, threshold, alert aktual, rekomendasi, tindakan | Terimplementasi | Validasi dan pengujian integrasi backend sudah tersedia |
-| Prediksi API dan persistence | Terimplementasi | Belum ada pipeline training/inference AI terintegrasi; tiap parameter dapat `unavailable` |
-| Status perangkat dan konteks kolam | Terimplementasi | Tidak mengklaim heartbeat atau sensor fisik tanpa bukti |
-| Aerator command, status, audit | Terimplementasi | Perintah `queued`/`expired`; konfirmasi controller fisik belum tersedia |
-| Login, JWT, role manager/operator, audit | Terimplementasi untuk prototipe | Rate limiting, token revocation, TLS publik, dan izin per kolam belum tersedia |
-| Unit/API/acceptance tests | Tersedia | Uji AI nyata, perangkat, UI, dan lapangan belum tercakup |
-| Integrasi AI, IoT, dashboard | Belum terverifikasi end-to-end | Tahap integrasi AI, IoT, dan dashboard berikutnya |
+| Monitoring and context | Ingest labeled readings, validate provenance and units, show history and thresholds | Software and physical measurements are distinct |
+| AI | DO, pH and temperature forecasts on P001 from self-trained synthetic models | Synthetic domain only. Salinity unavailable. No physical model approved |
+| Decision support | Actual alerts, DO predictive alerts, rule-based recommendations and notifications | Predictive warnings are not observed threshold violations |
+| Treatment tracking | Manager/operator assignments, events, rechecks and evaluation | Evaluation requires measured baseline and recheck. Simulated improvement is not physical effectiveness |
+| Aerator | Authorized requests, queue, lifecycle events and optional software controller | Simulator is unconnected to physical equipment. No automatic commands or verified physical state |
+| Authentication | JWT, manager/operator roles and audit records | Prototype security. Public TLS, rate limiting, token revocation and per-pond authorization are outside current scope |
+| Verification | Model, unit, API, acceptance and browser workflows | Execute the appropriate suite and record evidence. Physical testing remains separate |
 
-Rincian keamanan: [`security.md`](security.md). Rencana pengujian: [`test-cases/acceptance-test-plan.md`](test-cases/acceptance-test-plan.md). API D2: [`api-contract/README.md`](api-contract/README.md).
+## Data flow and isolation
+
+```mermaid
+flowchart LR
+    S[Software telemetry] --> I[Ingestion and evidence]
+    H[Physical ESP32 channels] --> I
+    I --> DB[(PostgreSQL)]
+    DB --> W[Development forecast worker]
+    M[Trusted synthetic model artifacts] --> W
+    W --> P[Prediction service]
+    P --> DB
+    DB --> API[Read and decision support APIs]
+    API --> UI[Dashboard]
+    UI --> C[Human-authorized command API]
+    C --> DB
+    DB --> A[Software aerator controller]
+    A --> DB
+```
+
+P001 accepts the reserved synthetic demonstration source and uses the optional software controller. P-HYBRID is reserved for ESP32 pH and temperature readings and a separate synthetic DO source. Its dashboard suppresses forecasts and aerator control. The synthetic worker cannot publish auxiliary pH or temperature predictions on P-HYBRID. Historical research models remain offline and are not used by the worker. The controller never changes the measurement scenario. The presenter selects decline or recovery independently.
+
+See the [AI overview](../ai/README.md), [software demonstration](../ai/demo/README.md), [IoT guide](../iot/README.md), [security guide](security.md), [verification guide](test-cases/README.md), and [business API contract](api-contract/README.md).

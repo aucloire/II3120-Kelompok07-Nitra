@@ -6,8 +6,16 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.hybrid import DEMO_POND_ID, POND_ID
 from app.models import Measurement, Pond, Prediction, Reading, Threshold
 from app.schemas.monitoring import EXPECTED_UNITS, ParameterCode
+from app.services.demo_forecast import (
+    DEMO_SOURCES,
+    current_demo_prediction,
+    demo_version,
+    demonstration_model,
+    history,
+)
 from app.services.monitoring import MAX_FUTURE_SKEW, PLAUSIBLE_RANGES, _utc
 
 
@@ -69,6 +77,17 @@ def record_prediction(
     if not generated_at - timedelta(minutes=max_input_age) <= recorded_at <= generated_at:
         raise ValueError("source measurement is stale or after prediction generation")
 
+    if pond_id == POND_ID or demonstration_model(model_version):
+        if (pond_id not in DEMO_SOURCES
+                or not demo_version(model_version, parameter_code.value) or horizon_minutes != 60):
+            raise ValueError("Invalid demonstration forecast scope")
+        origin = history(db, datetime.now(timezone.utc), pond_id, parameter_code.value)["readings"][-1]
+        origin_at = datetime.fromisoformat(origin["recordedAt"])
+        if (origin["readingId"] != source_reading_id
+                or not origin_at <= generated_at <= origin_at + timedelta(seconds=60)
+                or target_at != origin_at + timedelta(hours=1)):
+            raise ValueError("Demonstration forecast must match current history origin")
+
     threshold = db.scalar(
         select(Threshold).where(
             Threshold.pond_id == pond_id,
@@ -98,6 +117,10 @@ def record_prediction(
     )
     db.add(prediction)
     db.flush()
+    if pond_id == DEMO_POND_ID and parameter_code is ParameterCode.DO and demo_version(model_version):
+        from app.services.demo_predictive_alerts import sync_demo_predictive_alert
+
+        sync_demo_predictive_alert(db)
     return prediction
 
 
@@ -139,6 +162,8 @@ def get_latest_predictions(
                 and generated_at >= now - timedelta(minutes=max_age)
                 and target_at > now
             )
+            if pond_id == POND_ID or demonstration_model(latest.model_version):
+                usable = usable and current_demo_prediction(db, latest, now)
             if usable:
                 item["predictedValue"] = float(latest.predicted_value)
                 item["generatedAt"] = generated_at
