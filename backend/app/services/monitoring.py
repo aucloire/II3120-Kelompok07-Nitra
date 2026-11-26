@@ -22,8 +22,10 @@ PLAUSIBLE_RANGES: dict[ParameterCode, tuple[Decimal, Decimal]] = {
 MAX_FUTURE_SKEW = timedelta(minutes=5)
 
 
-def save_reading(db: Session, pond_id: str, payload: ReadingCreate) -> Reading:
-    """Persist one reading and its (possibly partial) set of measurements atomically."""
+def save_reading(
+    db: Session, pond_id: str, payload: ReadingCreate, *, commit: bool = True
+) -> Reading:
+    """Persist one reading, or join a caller-managed internal transaction."""
     pond = db.get(Pond, pond_id)
     if pond is None:
         raise HTTPException(status_code=404, detail="Pond not found")
@@ -88,7 +90,10 @@ def save_reading(db: Session, pond_id: str, payload: ReadingCreate) -> Reading:
         from app.services.alerts import process_actual_alerts
 
         process_actual_alerts(db, reading, items)
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
         db.refresh(reading)
     except Exception:
         db.rollback()

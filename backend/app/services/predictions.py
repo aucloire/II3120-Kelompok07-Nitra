@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.hybrid import POND_ID
 from app.models import Measurement, Pond, Prediction, Reading, Threshold
 from app.schemas.monitoring import EXPECTED_UNITS, ParameterCode
-from app.services.demo_forecast import current_demo_prediction, demo_version, history
+from app.services.demo_forecast import DEMO_SOURCES, current_demo_prediction, demo_version, history
 from app.services.monitoring import MAX_FUTURE_SKEW, PLAUSIBLE_RANGES, _utc
 
 
@@ -72,10 +72,10 @@ def record_prediction(
         raise ValueError("source measurement is stale or after prediction generation")
 
     if pond_id == POND_ID or model_version.startswith("demo-do-"):
-        if (pond_id != POND_ID or parameter_code is not ParameterCode.DO
+        if (pond_id not in DEMO_SOURCES or parameter_code is not ParameterCode.DO
                 or not demo_version(model_version) or horizon_minutes != 60):
             raise ValueError("Invalid demonstration forecast scope")
-        origin = history(db, datetime.now(timezone.utc))["readings"][-1]
+        origin = history(db, datetime.now(timezone.utc), pond_id)["readings"][-1]
         origin_at = datetime.fromisoformat(origin["recordedAt"])
         if (origin["readingId"] != source_reading_id
                 or not origin_at <= generated_at <= origin_at + timedelta(seconds=60)

@@ -21,6 +21,7 @@ from ai.demo.train import DEFAULT_MODEL, SCHEMA, sha256
 
 POND_ID = "P-HYBRID"
 SOURCE_ID = "SIM-DO-001"
+DEMO_SOURCES = {POND_ID: SOURCE_ID, "P001": "SIM-DEMO-001"}
 CADENCE_TOLERANCE_SECONDS = 30
 MAX_AGE_MINUTES = 5
 
@@ -94,8 +95,11 @@ def validate_history(history: dict, now: datetime) -> tuple[list[float], datetim
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise ForecastUnavailable("Inference time must be timezone-aware")
     now = now.astimezone(timezone.utc)
-    if not isinstance(history, dict) or history.get("pondId") != POND_ID:
-        raise ForecastUnavailable("Model is restricted to P-HYBRID")
+    if not isinstance(history, dict) or not isinstance(history.get("pondId"), str):
+        raise ForecastUnavailable("A supported demonstration pond is required")
+    source_id = DEMO_SOURCES.get(history["pondId"])
+    if source_id is None:
+        raise ForecastUnavailable("Model is restricted to the registered demonstration ponds")
     rows = history.get("readings")
     if not isinstance(rows, list) or len(rows) != HISTORY_POINTS:
         raise ForecastUnavailable(f"Exactly {HISTORY_POINTS} history readings are required")
@@ -103,7 +107,7 @@ def validate_history(history: dict, now: datetime) -> tuple[list[float], datetim
     for row in rows:
         if not isinstance(row, dict) or any(row.get(k) != v for k, v in {
             "parameterCode": "DO", "unit": "mg/L", "sourceType": "simulation",
-            "sourceIdentifier": SOURCE_ID, "deviceId": None, "validationStatus": "valid",
+            "sourceIdentifier": source_id, "deviceId": None, "validationStatus": "valid",
         }.items()):
             raise ForecastUnavailable("History source, parameter, unit or validation status is incompatible")
         if "deviceId" not in row:
@@ -144,9 +148,9 @@ def predict(history: dict, model_dir: Path, *, trusted_local_artifacts=False, no
     except (ValueError, TypeError, IndexError, OverflowError) as exc:
         raise ForecastUnavailable("Model produced an invalid prediction") from exc
     return {
-        "status": "demonstration_forecast", "pondId": POND_ID, "parameterCode": "DO",
+        "status": "demonstration_forecast", "pondId": history["pondId"], "parameterCode": "DO",
         "predictedValue": round(value, 3), "unit": "mg/L", "sourceType": "simulation",
-        "sourceIdentifier": SOURCE_ID, "sourceReadingId": reading_id,
+        "sourceIdentifier": DEMO_SOURCES[history["pondId"]], "sourceReadingId": reading_id,
         "asOf": origin.isoformat(), "inferredAt": now.astimezone(timezone.utc).isoformat(),
         "targetAt": (origin + timedelta(minutes=HORIZON_MINUTES)).isoformat(),
         "horizonMinutes": HORIZON_MINUTES, "modelVersion": manifest["modelVersion"],

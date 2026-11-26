@@ -1,6 +1,6 @@
 # Synthetic DO forecast integration
 
-Nitrá can publish a trained synthetic-domain DO forecast to the existing prediction service in a local development environment. The model uses the latest twelve consecutive five-minute DO readings from `P-HYBRID` and `SIM-DO-001`. It predicts one value sixty minutes after the latest observation. Physical pH and temperature remain monitoring channels. Salinity has no demonstration model.
+Nitrá can publish a trained synthetic-domain DO forecast to the existing prediction service in a local development environment. The model uses the latest twelve consecutive five-minute DO readings from `P-HYBRID` and `SIM-DO-001`, or from `P001` and `SIM-DEMO-001`. It predicts one value sixty minutes after the latest observation. Physical pH and temperature remain monitoring channels. Salinity has no demonstration model.
 
 This integration does not create a new HTTP endpoint, predictive alert record, recommendation, or aerator command. The hybrid pond remains non-operational. The dashboard still needs an explicit presentation-mode change to display hybrid forecasts.
 
@@ -24,7 +24,7 @@ The worker reuses the local training image so the model library versions match. 
 
 ## Publish a forecast
 
-Supply twelve valid synthetic readings through the existing ingestion API at five-minute intervals. Each must have ingestion evidence, the declared unit `mg/L`, and the registered synthetic source. The latest observation must be recent. The worker must compute within sixty seconds of that observation to retain the existing generation-time and horizon contract. Do not use the five-second accelerated replay as five-minute model history. A separate demonstration history seeder is not included in this integration.
+Supply twelve valid synthetic readings through the existing ingestion API at five-minute intervals. Each must have ingestion evidence, the declared unit `mg/L`, and the registered synthetic source. The latest observation must be recent. The worker must compute within sixty seconds of that observation to retain the existing generation-time and horizon contract. Do not use the five-second accelerated replay as five-minute model history. For a fully synthetic presentation before physical hardware is ready, use the [demo history guide](DEMO_HISTORY.md).
 
 ```powershell
 docker compose -f docker-compose.yml -f ai/demo/compose.demo.yml run --rm demo-ai `
@@ -67,7 +67,7 @@ Both commands use isolated SQLite databases for the tests, not the demo PostgreS
 | AI-INT-08 | Duplicate timestamp | Two readings on one nominal interval | Rejected |
 | AI-INT-09 | Superseded forecast | New invalid reading after a stored prediction | Existing record retained, numeric API output unavailable |
 | AI-INT-10 | Disabled or production environment | Remove opt-in or change APP_ENV | Numeric hybrid forecast unavailable |
-| AI-INT-11 | Scope enforcement | Another pond or non-demo model version | Publication rejected |
+| AI-INT-11 | Scope enforcement | Unregistered pond/source pair or non-demo model version | Publication rejected |
 | AI-INT-12 | Trained model round trip | Self-trained artifact and twelve valid readings | Numerical model output stored and retrieved, repeated publication does not duplicate the prediction |
 
 Record the actual result, execution date, commit, test environment and evidence from each run. A passing synthetic test does not establish physical-pond forecast accuracy.
