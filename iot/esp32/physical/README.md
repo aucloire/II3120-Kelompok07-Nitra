@@ -1,8 +1,10 @@
 # Nitrá | Physical ESP32 device
 
-A Wi-Fi-connected sensor node for pH and water temperature. The firmware acquires actual electrical signals, checks local calibration conditions, synchronizes the clock, and publishes to Nitrá's existing monitoring API. It supports partial readings when an instrument is unavailable. No DO or salinity sensor, TDS sensor or actuator is installed. Synthetic DO is supplied by a [separate publisher](../../simulator/DO_REPLAY.md), never by this firmware.
+The Wi-Fi-connected sensor reference design covers pH and water temperature. Its firmware specifies electrical signal acquisition, local calibration checks, clock synchronization and publication to Nitrá's monitoring API. Partial readings represent the available channels. DO, salinity, TDS and physical actuation are outside this device scope. Synthetic DO is supplied by a [separate publisher](../../simulator/DO_REPLAY.md), never by the ESP32 firmware.
 
-**Status:** reference hardware and firmware; assembly, calibration and hardware acceptance remain to be verified; compile the current firmware before uploading. The supported measurement design is a supervised, near-constant-temperature freshwater bench demonstration. It is not a field-validated shrimp-pond instrument.
+**Prototype scope:** reference hardware, firmware and private-network integration for a supervised, near-constant-temperature freshwater bench environment. Physical assembly, calibration and measurement acceptance are documented in the separate [testing protocol](TESTING.md). Compile the current firmware before uploading. The reference design is not a field-validated shrimp-pond instrument.
+
+The P001 AI demonstration is separated from P-HYBRID to maintain repeatable synthetic model inputs and preserve sensor provenance. The optional hosted environment uses independent synthetic DO and registered ingestion interfaces. The current ESP32 reference transport uses `WiFiClient` with private-network HTTP. Direct public HTTPS transport would require a distinct secure integration and its own verification. Do not expose the development HTTP service or send device credentials over an untrusted network.
 
 ![Architecture](diagrams/architecture.svg)
 

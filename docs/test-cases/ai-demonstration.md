@@ -4,7 +4,7 @@ Use this guide with the [application demonstration](../../ai/demo/README.md). It
 
 ## Hosted prototype verification
 
-Use the [hosted prototype configuration](../../ai/demo/README.md#hosted-prototype) instead of the local workers described in the remainder of this guide. The following checks supplement, rather than replace, the existing academic cases. Expected outcomes are specifications and must be recorded separately from observed results.
+For the additional hosted environment, use the [hosted prototype configuration](../../ai/demo/README.md#hosted-prototype) instead of the local workers described in the remainder of this guide. These checks supplement the existing academic cases, which remain relevant to the unchanged business contract. Hosted access is an extension of prototype accessibility rather than a required academic deliverable. Expected outcomes are specifications and remain separate from observed results.
 
 | Case | Verification | Expected evidence |
 |---|---|---|
@@ -18,7 +18,7 @@ Use the [hosted prototype configuration](../../ai/demo/README.md#hosted-prototyp
 | HOST-SIM-08 | Switch to P-HYBRID | Independently labeled synthetic DO, physical pH and temperature only when received, no operational forecast or aerator |
 | HOST-SIM-09 | Verify the actual HTTPS deployment without local workers | Deployed revision, redacted API responses, screenshots and production/preview database isolation |
 
-The developer reported successful model export, backend and PostgreSQL verification, frontend tests and build, and the main local browser workflows. The exact exporter result was 4,246 DO, 4,284 pH and 4,206 temperature parity cases with zero maximum absolute delta error for each. Record final test logs, pause/resume observations and hosted evidence in the verification index before claiming full acceptance. These results do not establish field accuracy or physical equipment performance.
+The developer reported successful model export, backend and PostgreSQL verification, frontend tests and build, and the main local browser workflows. The exact exporter result was 4,246 DO, 4,284 pH and 4,206 temperature parity cases with zero maximum absolute delta error for each. The merged implementation CI results are recorded in the [additional verification baseline](README.md#additional-hosted-implementation-baseline). Hosted deployment success was reported separately. Retain per-case browser results, pause and resume observations and sanitized evidence under the established execution-record format. These results establish synthetic demonstration behavior within the tested domain rather than field accuracy or physical equipment performance.
 
 ## Execution and evidence
 

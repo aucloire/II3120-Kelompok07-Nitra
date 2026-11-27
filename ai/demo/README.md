@@ -20,7 +20,7 @@ For verification, use the [central AI demonstration test guide](../../docs/test-
 
 ## Hosted prototype
 
-The hosted application uses the existing FastAPI backend, React dashboard and PostgreSQL database. It requires neither a continuous simulation worker nor a browser-side mock data mode. Authenticated, visible browser sessions request `POST /api/v1/demo/tick`. The backend serializes publishers, appends due observations and executes existing human-authorized software aerator commands. With no active session, telemetry does not advance continuously. Catch-up is bounded to twelve observations and longer inactivity may leave a visible gap. The `/demo-control` page and `GET` or `PATCH /api/v1/demo/control` require an explicitly allowlisted user ID. Ordinary manager and operator permissions are unchanged.
+The hosted application extends prototype accessibility beyond the local academic demonstration. It uses the existing FastAPI backend, React dashboard and PostgreSQL database without a continuous worker or browser-side mock values. Authenticated, visible browser sessions request `POST /api/v1/demo/tick`. Database locks serialize publishers, append due observations and advance existing human-authorized software commands. Without active requests, telemetry does not advance continuously. Catch-up is bounded to twelve observations, and extended inactivity may leave a visible gap. The `/demo-control` page and `GET` or `PATCH /api/v1/demo/control` require an allowlisted account ID. Ordinary business permissions are unchanged. See the [frontend guide](../../frontend/README.md) for presenter access.
 
 ### Export deployment models
 
@@ -57,7 +57,7 @@ The initializer registers both ponds and seeds 2,016 five-minute P001 reading ba
 
 ### Hosted configuration
 
-Use the existing frontend and backend projects. Apply migrations and initialize a clean PostgreSQL database named `nitra_demo_release` within the existing Neon project before enabling hosted execution. Preserve the old database and deployment settings for rollback. Database initialization is an explicit administrative operation, not part of startup. Set environment variables server-side and separately for production and preview.
+The optional hosted environment uses Cloudflare Pages for the frontend, Vercel for the backend and Neon PostgreSQL for persistence. Apply migrations and initialize the dedicated `nitra_demo_release` database before enabling hosted execution. Preserve the earlier database and deployment configuration for rollback. Database initialization is an explicit administrative operation, not part of startup. See the [database administration guide](../../backend/migrations/README.md#additional-hosted-environment) for direct and pooled connections. Configure production and preview separately.
 
 | Setting | Hosted release |
 |---|---|
@@ -93,7 +93,7 @@ docker run --rm --mount "type=bind,source=$repo,target=/workspace" -w /workspace
 
 The DO generator creates `ai/artifacts/demo-do-data/trajectories.csv` and a separate offline example. The DO training command writes `ai/artifacts/demo-do-model/model.joblib` and `manifest.json`. Auxiliary training produces separate `ph/` and `temperature/` folders under `ai/artifacts/demo-aux-models/`, each containing `trajectories.json`, `model.joblib` and `manifest.json`.
 
-The commands print validation and test results and refuse to overwrite existing training data or nonempty model directories. Reuse existing compatible artifacts if they are already trained. For a new DO experiment, choose distinct `--output`, `--example-history`, `--input` and `--output-dir` paths. For one auxiliary model use `--parameter PH` or `--parameter TEMPERATURE`, and use `--output-root` for a new artifact root. Pass custom paths using `--model-dir` or `--aux-model-root` on the publisher. Do not commit any generated files.
+The commands print validation and test results and refuse to overwrite existing training data or nonempty model directories. Reuse compatible artifacts when available. For new DO experiments, use distinct `--output`, `--example-history`, `--input` and `--output-dir` paths. For one auxiliary model use `--parameter PH` or `--parameter TEMPERATURE`, and use `--output-root` for a new artifact root. Pass custom paths using `--model-dir` or `--aux-model-root` on the local publisher. Keep generated training data and joblib files outside Git. Only the explicitly validated JSON deployment exports are tracked.
 
 For a Python-only workflow, create the virtual environment described in the [AI overview](../README.md) and run the same `python -m ai.demo.*` commands directly. Training and inference must use matching NumPy and scikit-learn versions. Use `--trusted-local-artifacts` only for your own locally trained artifacts because joblib uses pickle-based serialization. A checksum verifies file integrity, not trust.
 
@@ -125,11 +125,11 @@ Held-out test results for the selected models:
 | pH | 0.1254 | 0.0514 | 0.1576 | 0.0823 | 59.01% |
 | Temperature (°C) | 0.4947 | 0.1946 | 0.6384 | 0.3116 | 60.67% |
 
-The DO reference is a reported local Docker training run. The auxiliary reference is a training run with NumPy 2.3.5 and scikit-learn 1.8.0. Reproduce metrics from your own manifests rather than assuming byte-identical models across library versions. All values describe synthetic generator performance. Independent synthetic scenarios are not independent physical ponds. The live scenario publisher holds pH and temperature constant, so it does not exercise all training regimes.
+The DO reference is a reported local Docker training run. The auxiliary reference is a training run with NumPy 2.3.5 and scikit-learn 1.8.0. Reproduce metrics from the original manifests rather than assuming byte-identical models across library versions. All values describe synthetic generator performance. Independent synthetic scenarios are not independent physical ponds. The local scenario runner holds pH and temperature constant, whereas the hosted publisher varies all three synthetic channels. Neither demonstration represents an independent physical validation dataset.
 
 ## Configure local services
 
-Use the [root setup guide](../../README.md) to configure your local `.env` and authentication. Set `APP_ENV=development`, `NITRA_ENABLE_DEMO_FORECASTS=1` and ensure frontend mock mode is disabled (`VITE_DEMO_MODE` must not be `true`). Keep credentials outside Git. Use P001 only for software demonstration and do not connect physical equipment to it. The reserved aerator must be unconnected and unverified or explicitly registered as the software simulator. Any physical-source history in P001 is incompatible with this workflow.
+The following sections describe the local worker environment, distinct from hosted simulation. Use the [root setup guide](../../README.md) to configure local `.env` and authentication. Set `APP_ENV=development`, `NITRA_ENABLE_DEMO_FORECASTS=1` and keep `NITRA_ENABLE_HOSTED_DEMO` disabled. Disable frontend mock mode. Keep credentials outside Git. Reserve P001 for the synthetic demonstration and the unconnected software aerator. Physical-source history is incompatible with this workflow.
 
 ```powershell
 docker compose up -d db backend frontend
@@ -207,7 +207,7 @@ A DO prediction and new predictive warning are written in one transaction. The a
 
 ## Simulate aeration and evaluate a treatment
 
-The software controller is optional and development-only. It uses the reserved P001 / AER-001, requires explicit confirmation and refuses physical, verified, connected or incompatible equipment/history. Before its first run the aerator must retain `Aerator Demo (unconnected)`. The controller marks it `Aerator Demo (software simulator)`. It never creates commands or modifies measurements or treatment status.
+The standalone software controller described here is restricted to local development. Hosted mode advances authorized commands internally through authenticated ticks. Both mechanisms use the reserved P001 / AER-001, require explicit authorization and reject physical, verified, connected or incompatible equipment or history. Before the first local run the aerator must retain `Aerator Demo (unconnected)` or the compatible software simulator identity. The controller never creates commands or modifies measurements or treatment status.
 
 In a separate PowerShell terminal with the backend running:
 
@@ -224,7 +224,7 @@ Recovery is presenter-controlled and never caused automatically by the command. 
 
 ## Hybrid pond and offline inference
 
-The hybrid pond is a separate hardware integration target. Register it only for that purpose:
+The hybrid pond is a separate hardware integration environment. It preserves physical sensor provenance and separates acquisition and calibration from the repeatable synthetic AI workflow. Its hosted DO publisher is independent of physical inputs and supplies no operational forecasts or aerator controls. The following commands describe the separate local development compatibility workflow:
 
 ```powershell
 docker compose exec backend python -m app.scripts.seed_hybrid
@@ -237,7 +237,7 @@ docker compose -f docker-compose.yml -f ai/demo/compose.demo.yml run --rm demo-a
   python -m app.scripts.run_demo_forecast --pond-id P-HYBRID --trusted-local-artifacts --watch
 ```
 
-The hybrid DO forecast can be read via the existing prediction API. The hybrid dashboard intentionally suppresses forecasts and aerator control. Auxiliary models are restricted to P001, never physical readings. No physical aerator is registered for the hybrid pond. Accelerated five-second IoT replay is useful for ingestion but not compatible with the forecasting time grid.
+The local development hybrid DO forecast can be read through the existing prediction API. The hybrid dashboard intentionally suppresses forecasts and aerator control in both operating modes. The hosted hybrid publisher does not publish predictions. Auxiliary models are restricted to P001, never physical readings. No physical aerator is registered for the hybrid pond. Accelerated five-second IoT replay exercises ingestion but is incompatible with the forecasting time grid.
 
 The independent offline example does not require a database or device:
 
@@ -252,7 +252,7 @@ docker run --rm --mount "type=bind,source=$repo,target=/workspace" -w /workspace
 
 The history input has `pondId` and exactly 12 oldest-first readings. All rows must have distinct nonempty `readingId`, timezone-aware `recordedAt`, matching `parameterCode`, numeric finite `value`, explicit `unit`, `deviceId: null`, `sourceType: simulation`, matching `sourceIdentifier` and `validationStatus: valid`. DO uses mg/L and values 0–40. pH uses null unit and 0–14. Temperature uses °C and 0–40 for the auxiliary feature domain. These are engineering/model bounds, not safe limits. The backend checks ingestion evidence and does not silently skip invalid or mixed latest rows.
 
-The nominal interval is 300 seconds with 30-second tolerance between adjacent readings and relative to the final origin. The latest reading must be at most five minutes old and not in the future. The target is exactly 60 minutes after the origin. Inference records both `asOf` and `inferredAt`. The backend generation timestamp must be within 60 seconds of the origin, allowing the existing horizon tolerance. No interpolation, clipping, future data or incompatible artifact loading is allowed. Model versions include the first twelve hexadecimal characters of the artifact SHA-256. Publication deduplicates the same model and source reading. Auxiliary parameters publish in separate transactions, so one unavailable model does not block the others. The read interface verifies current history and parameter-specific model versions without reloading the artifact on every GET. If an artifact later becomes unavailable, a previously stored result may remain visible while its source history is still current. Disable demo forecasting by removing `NITRA_ENABLE_DEMO_FORECASTS=1` and recreating the backend. No new HTTP route or migration is required.
+The nominal interval is 300 seconds with 30-second tolerance between adjacent readings and relative to the final origin. The latest reading must be at most five minutes old and not in the future. The target is exactly 60 minutes after the origin. Local inference records `asOf` and `inferredAt`. The backend generation timestamp must be within 60 seconds of the origin, allowing the existing horizon tolerance. No interpolation, clipping, future data or incompatible artifact loading is allowed. Model versions include the first twelve hexadecimal characters of the source artifact SHA-256. Publication deduplicates the same model and source reading. Local auxiliary publishers use separate transactions, while hosted publication uses independent savepoints. The read interface verifies current history and model versions without loading an artifact on every GET. A previously stored result may remain visible while its source history is current. To disable the local worker path, remove `NITRA_ENABLE_DEMO_FORECASTS=1` and recreate the backend. Hosted simulation is independently controlled by `NITRA_ENABLE_HOSTED_DEMO` and the supporting routes documented in the [API guide](../../docs/api-contract/README.md#supporting-hosted-simulation-interfaces).
 
 ## Troubleshooting
 

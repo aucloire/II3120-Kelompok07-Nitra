@@ -1,10 +1,10 @@
 # Nitrá | Internet of Things
 
-The IoT module connects water-quality measurements to Nitrá's aquaculture monitoring service. The physical ESP32 reference implementation is designed to acquire pH and water temperature and transmit timestamped observations to FastAPI over a private Wi-Fi network. A separate Python publisher replays synthetic dissolved oxygen (DO) into the dedicated hybrid pond. The backend validates, stores and evaluates readings, and the dashboard displays their source, status and history.
+The IoT module establishes the acquisition and integration path for water-quality measurements. Its ESP32 reference design specifies pH and temperature acquisition, timestamped observations and communication with FastAPI over a private Wi-Fi network. The backend validates, stores and evaluates measurements while the dashboard preserves source identity, status and history.
 
-**Start with the [integrated software demonstration](../ai/demo/README.md) if the hardware is not assembled.** P001 uses synthetic DO, pH and temperature from `SIM-DEMO-001`. P-HYBRID is reserved for the physical ESP32 and synthetic DO publisher. The legacy HTTP and Wokwi simulators are for isolated regression testing, not for populating either active demonstration history.
+The [integrated software demonstration](../ai/demo/README.md) uses P001 with synthetic DO, pH and temperature from `SIM-DEMO-001` to exercise a controlled forecasting and decision-support workflow. P-HYBRID is a separate sensor integration environment. It reserves physical pH and temperature for `SEN-HYBRID-001` and synthetic DO for `SIM-DO-001`. This separation maintains repeatable AI inputs and enables independent assessment of acquisition, sensor calibration and provenance. The legacy HTTP and Wokwi simulators remain isolated regression tools.
 
-**Implementation status:** firmware and reference circuit are provided. The hardware has not been assembled, calibrated or tested. The prototype is a supervised freshwater bench demonstration, not a validated brackish-water monitoring instrument. DO is synthetic, never a sensor observation. Salinity is outside the physical prototype scope and remains unavailable. The firmware never generates replacement readings or operates an aerator.
+**Prototype scope:** reference firmware, circuit design and software integration for a supervised freshwater bench environment. Physical measurement verification follows the separate hardware acceptance protocol. DO is explicitly synthetic, and salinity and TDS are outside the physical measurement scope. The firmware does not generate substitute values or operate an aerator. The optional hosted environment demonstrates independent synthetic DO and the backend ingestion interface. Direct ESP32-to-cloud HTTPS transport is outside the current firmware reference scope.
 
 ![Nitrá physical IoT architecture](esp32/physical/diagrams/architecture.svg)
 
@@ -88,7 +88,7 @@ See [testing and evidence](esp32/physical/TESTING.md) for commands, expected res
 
 ## Synthetic DO demonstration
 
-The [DO dataset and replay guide](simulator/DO_REPLAY.md) describes the 37-point synthetic time series and local publisher. The physical node and the publisher use separate identities and keys in the existing Docker environment. The dedicated `P-HYBRID` pond isolates their history from earlier simulator runs. Only the DO publisher is permitted to send synthetic measurements to this pond. The general four-parameter simulator and Wokwi remain available for regression testing elsewhere, not for the hybrid demonstration.
+The [DO dataset and replay guide](simulator/DO_REPLAY.md) describes the 37-point synthetic time series and local publisher. In local development, the physical node and replay publisher use separate identities and keys. In the additional hosted environment, an authenticated request to `/api/v1/demo/tick?pondId=P-HYBRID` triggers the independent internal DO publisher when enabled. This is an illustrative periodic signal at a nominal five-minute cadence, not the 37-point replay or a prediction from physical channels. The two environments must use separate histories. The hosted publisher does not generate forecasts or aerator commands. General HTTP and Wokwi simulators remain reserved for isolated regression testing.
 
 Use the existing manager/operator accounts. Salinity and TDS are excluded. No dummy values are inserted. Synthetic DO threshold events are demonstration evidence only and do not generate operational aeration recommendations. No prediction eligibility checks are bypassed.
 

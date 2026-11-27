@@ -1,6 +1,8 @@
 # Nitrá | Synthetic dissolved oxygen demonstration
 
-The physical node measures pH and temperature. Because no DO probe is installed, this publisher uses an explicitly synthetic, hand-authored DO scenario to exercise software monitoring and threshold behavior. It never claims to measure oxygen or predict future water quality. Salinity and TDS are outside this prototype.
+The physical reference design covers pH and temperature. This local publisher provides a hand-authored synthetic DO scenario to exercise software monitoring and threshold behavior independently of sensor acquisition. It does not measure oxygen or predict future water quality. Salinity and TDS are outside the prototype scope.
+
+The additional hosted environment uses a separate internal DO publisher on P-HYBRID. It generates an independent periodic signal and is not a replay of this dataset. This script targets local development only. Do not run it against the hosted database or mix it with the hosted publisher.
 
 ## Dataset
 

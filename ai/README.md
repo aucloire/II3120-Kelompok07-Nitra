@@ -1,6 +1,6 @@
 # Nitrá AI
 
-Nitrá separates a runnable synthetic demonstration from offline research on historical aquaculture datasets. Both are experimental. No model is validated for physical pond operation.
+Nitrá separates an integrated synthetic demonstration, an IoT integration environment and offline research on historical aquaculture datasets. Forecasting models are evaluated within their respective data domains. The application demonstration is restricted to synthetic trajectories rather than field-validated inference.
 
 ## Choose a guide
 
@@ -16,12 +16,12 @@ Nitrá separates a runnable synthetic demonstration from offline research on his
 
 | Parameter | P001 software demonstration | P-HYBRID hardware integration | Historical research |
 |---|---|---|---|
-| DO | Synthetic reading and trained forecast | Synthetic DO only, separate source and backend demonstration forecast | Montería and Kaggle, unverified physical units |
-| pH | Synthetic reading and trained forecast | Reserved for physical readings, no auxiliary demonstration forecast | Historical regression and transfer |
-| Temperature | Synthetic reading and trained forecast | Reserved for physical readings, no auxiliary demonstration forecast | Historical regression and transfer |
-| Salinity | Unavailable | Not implemented | Unavailable for the supplied datasets |
+| DO | Synthetic reading and trained forecast | Independent synthetic DO without hosted forecasting | Montería and Kaggle, unverified physical units |
+| pH | Synthetic reading and trained forecast | Reserved for physical readings, outside application forecast scope | Historical regression and transfer |
+| Temperature | Synthetic reading and trained forecast | Reserved for physical readings, outside application forecast scope | Historical regression and transfer |
+| Salinity | Outside the demonstration forecast scope | Outside the measurement scope | Unavailable for the supplied datasets |
 
-P001 uses `SIM-DEMO-001`. P-HYBRID uses `SIM-DO-001` for DO and the registered ESP32 device for physical pH and temperature. Seeded observations must never be relabeled as physical sensor data. The synthetic models estimate values 60 minutes after the latest observation from 12 consecutive five-minute inputs. DO predictive warnings, treatment tracking and the software aerator controller form an explicit human-authorized demonstration workflow. pH and temperature provide independent numerical forecasts and threshold assessments. Historical research artifacts are not used by the application prediction worker.
+P001 uses `SIM-DEMO-001`. P-HYBRID reserves `SIM-DO-001` for synthetic DO and `SEN-HYBRID-001` for ESP32 pH and temperature. The separation allows repeatable model evaluation independently of sensor integration, which requires separate checks of calibration, timing and source provenance. The synthetic models estimate values 60 minutes after the latest observation using 12 consecutive five-minute inputs. DO predictive warnings, treatment tracking and software aeration form a human-authorized workflow. pH and temperature provide independent numerical forecasts and threshold assessments. Historical research artifacts remain offline. The local development DO worker retains a separate hybrid compatibility path, outside the hosted hybrid dashboard scope.
 
 ## Directory map
 
@@ -42,7 +42,7 @@ ai/
 └── Dockerfile.research
 ```
 
-`data/` and `artifacts/` are local and ignored by Git except their placeholders and `data/source-manifest.csv`. The manifest contains source metadata rather than measurements. Unknown fields remain unverified. Do not commit raw datasets, generated models, large outputs or credentials. Use the source manifest and the [data sourcing guide](../docs/data-sourcing.md) to review dataset permissions and provenance.
+`data/` and `artifacts/` remain local and ignored by Git except their placeholders and `data/source-manifest.csv`. The manifest contains source metadata rather than measurements. Raw datasets, training trajectories, joblib files, research outputs and credentials remain local. The three validated JSON exports in `backend/app/demo_models/` are the explicit deployment asset exception. See the [data sourcing guide](../docs/data-sourcing.md) and [export procedure](demo/README.md#export-deployment-models).
 
 ## Shared environment
 
@@ -66,7 +66,7 @@ The historical experiment dependencies are also listed in `forecasting/requireme
 
 ## Integration boundaries
 
-- The development-only worker uses `backend/app/services/predictions.py::record_prediction()` after checking input provenance, cadence, units, freshness and artifact compatibility. The existing GET endpoint reads stored results and does not train a model or load an artifact.
+- Both the local development worker and hosted internal publisher use `backend/app/services/predictions.py::record_prediction()` after checking input provenance, cadence, units, freshness and model compatibility. Hosted inference uses learned tree structures exported to JSON and shared features in `backend/app/services/model_inference.py`. GET requests read stored results. Hosted access is an additional demonstration environment rather than a requirement for model evaluation.
 - An unavailable prediction is not a safe condition. Parameters are evaluated separately. Historical `ready` quality status means only that input checks passed, not that deployment is approved.
 - Research artifacts are `researchOnly: true` and `deploymentEligible: false`. Synthetic artifacts are `scope: synthetic_demonstration_only` and `deploymentEligible: false`. Neither is approved for real pond decisions.
 - Forecasts never issue equipment commands. A human-authorized software acknowledgment is not verified physical operation. See the [integration contract](../docs/integration-contracts.md).

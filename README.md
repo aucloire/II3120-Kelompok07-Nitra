@@ -6,14 +6,14 @@
 **Kelompok 07 — Institut Teknologi Bandung**  
 **Nitrá — Prototype and Testing | 2026** <br>
 **Anggota Kelompok:**
-| Nama Lengkap | NIM | Peran |
-| :--- | :---: | ---: |
-| Keira Amelie Hanayesha | 18224003 |  |
-| Keisha Daffa Aryani | 18224009 |  |
-| Aldyto Rafif Abhinaya | 18224043 |  |
-| Ellaine Juvina | 18224071 |  |
-| Stephanie Mae | 18224117 |  |
-| Firanti Naulia Fasya | 18224119 |  |
+| Nama Lengkap | NIM |
+| :--- | :---: |
+| Keira Amelie Hanayesha | 18224003 |
+| Keisha Daffa Aryani | 18224009 |
+| Aldyto Rafif Abhinaya | 18224043 |
+| Ellaine Juvina | 18224071 |
+| Stephanie Mae | 18224117 |
+| Firanti Naulia Fasya | 18224119 |
 
 ---
 
@@ -25,11 +25,14 @@ Sistem ini dirancang untuk mengakuisisi, menyimpan, memvalidasi, memantau, dan m
 
 Nitrá menerapkan prinsip *human-in-the-loop*, yaitu keputusan operasional tetap berada pada pengguna yang berwenang. Prediksi dan rekomendasi merupakan informasi pendukung pengambilan keputusan, bukan dasar untuk mengaktifkan peralatan tambak secara otomatis.
 
-Repository ini digunakan untuk mengembangkan dan menguji prototipe Nitrá pada mata kuliah II3120. Implementasi mengacu pada model proses bisnis, spesifikasi layanan SOAML, kontrak REST API, dan ruang lingkup prototipe yang telah dirumuskan pada Deliverable 2.
+Repositori ini mendokumentasikan pengembangan dan pengujian prototipe Nitrá pada mata kuliah II3120. Implementasi mengacu pada model proses bisnis, spesifikasi layanan SOAML, kontrak REST API, dan ruang lingkup prototipe dalam Laporan Tugas Besar II3120. Laporan tersebut mengintegrasikan analisis kebutuhan, perancangan layanan, implementasi, dan pengujian. Prototipe mencakup demonstrasi AI berbasis data sintetis serta lingkungan integrasi IoT yang terpisah. Deployment berbasis cloud merupakan pengembangan tambahan untuk memperluas aksesibilitas demonstrasi, bukan persyaratan utama tugas besar.
 
 **Panduan penggunaan:**
 
+- [Arsitektur dan integrasi sistem](docs/architecture.md), [kontrak API](docs/api-contract/README.md), dan [keamanan akses](docs/security.md).
+- [Panduan frontend dan pengoperasian dashboard](frontend/README.md).
 - [Demonstrasi aplikasi dengan AI dan data sintetis](ai/demo/README.md), termasuk [konfigurasi prototipe hosted](ai/demo/README.md#hosted-prototype).
+- [Migrasi dan administrasi basis data](backend/migrations/README.md).
 - [Ringkasan modul AI](ai/README.md), [reproduksi penelitian](ai/forecasting/README.md), dan [hasil penelitian](ai/forecasting/RESULTS.md).
 - [Panduan verifikasi dan bukti pengujian](docs/test-cases/README.md).
 - [Optimasi implementasi, hasil verifikasi E2E, dan batasan pengukuran kinerja](docs/test-cases/optimization-verification.md).
@@ -53,7 +56,7 @@ Pengembangan prototipe Nitrá memiliki tujuan sebagai berikut:
 
 1. Mengimplementasikan proses akuisisi, validasi, penyimpanan, dan penyajian data kualitas air.
 2. Menyediakan penilaian kondisi aktual berdasarkan nilai parameter dan konfigurasi ambang batas.
-3. Mengintegrasikan model AI untuk memprediksi DO, pH, temperatur, dan salinitas secara terpisah.
+3. Mengintegrasikan model AI untuk memprediksi DO, pH, dan temperatur secara independen dalam domain demonstrasi sintetis. Kontrak layanan tetap mengakomodasi status salinitas sebagai parameter di luar cakupan prediksi prototipe.
 4. Menyediakan peringatan dan rekomendasi penanganan berdasarkan hasil penilaian.
 5. Mendukung pencatatan keputusan, penugasan, dan evaluasi tindakan penanganan.
 6. Menguji integrasi antarkomponen layanan menggunakan skenario serta bukti pengujian yang terdokumentasi.
@@ -76,7 +79,7 @@ Ruang lingkup utama pengembangan meliputi:
 
 ### 3.2 Fitur Prioritas Kedua (P2)
 
-Fitur berikut direncanakan dalam implementasi terbatas, sesuai ketersediaan waktu dan perangkat:
+Fitur berikut diwujudkan sesuai ruang lingkup prototipe akademis:
 
 - Pemantauan status perangkat dan kualitas konektivitas data.
 - Pengelolaan konteks budidaya.
@@ -92,11 +95,21 @@ Pengembangan awal tidak mencakup:
 - Jaminan akurasi prediksi untuk seluruh kondisi geografis dan seluruh jenis budidaya.
 - Verifikasi keadaan fisik aktuator tanpa perangkat atau mekanisme konfirmasi yang memadai.
 
-Demonstrasi aplikasi menggunakan P001 dengan pengukuran sintetis DO, pH, dan temperatur, model AI terlatih, serta controller aerator perangkat lunak. P-HYBRID dipisahkan untuk integrasi sensor pH dan temperatur fisik serta DO sintetis. Tidak ada klaim validasi model pada kolam fisik.
+Demonstrasi dibagi menjadi dua lingkungan agar kontribusi teknologi dapat dinilai sesuai karakteristik masing-masing.
+
+| Aspek | P001 — Demonstrasi AI | P-HYBRID — Integrasi IoT |
+|---|---|---|
+| DO | Sintetis dari `SIM-DEMO-001` | Sintetis dari `SIM-DO-001` |
+| pH dan temperatur | Sintetis dari `SIM-DEMO-001` | Kanal yang dikhususkan bagi `SEN-HYBRID-001` |
+| Salinitas | Di luar cakupan pengukuran demonstrasi | Di luar cakupan pengukuran fisik |
+| Prediksi | Random Forest per parameter, horizon 60 menit | Di luar cakupan dashboard hybrid |
+| Aerator | Controller perangkat lunak dengan otorisasi manusia | Di luar cakupan integrasi |
+
+P001 menyediakan masukan yang terkendali dan dapat direproduksi untuk mengevaluasi integrasi AI, peringatan, rekomendasi, penugasan, dan evaluasi penanganan. P-HYBRID memisahkan identitas sensor, proses akuisisi, serta verifikasi kalibrasi dari domain pelatihan model sintetis. Dengan demikian, data fisik tidak diperlakukan sebagai masukan model yang memiliki karakteristik identik dengan data sintetis. Implementasi IoT mencakup rancangan rangkaian, firmware referensi, antarmuka akuisisi, dan pengujian integrasi perangkat lunak. Verifikasi pengukuran fisik merupakan kegiatan tersendiri dalam lingkungan uji terawasi.
 
 ## 4. Landasan Perancangan
 
-Implementasi Nitrá mengacu pada empat kelompok artefak rancangan Deliverable 2.
+Implementasi Nitrá mengacu pada analisis kebutuhan dan artefak perancangan dalam Laporan Tugas Besar II3120. Empat aspek berikut menjadi dasar keterlacakan implementasi.
 
 ### 4.1 Business Process Model and Notation (BPMN)
 
@@ -127,13 +140,13 @@ Tujuh layanan tersebut merupakan batas fungsional dalam rancangan. Pada prototip
 
 ### 4.3 REST API
 
-Antarmuka layanan mengikuti kontrak API Deliverable 2 BAB 3.3 dengan prefix:
+Antarmuka layanan mengikuti spesifikasi REST API pada bagian perancangan layanan dalam Laporan Tugas Besar II3120 dengan prefiks:
 
 `/api/v1`
 
 ### 4.4 Ketertelusuran Kebutuhan
 
-Setiap implementasi fitur dan skenario pengujian harus dapat dipetakan ke kebutuhan fungsional maupun nonfungsional pada Deliverable 2, terutama TR-F01–TR-F12 dan TR-N01–TR-N09.
+Setiap fitur dan skenario pengujian dapat ditelusuri ke kebutuhan fungsional dan nonfungsional dalam Laporan Tugas Besar II3120. Identitas kebutuhan pada matriks pengujian dipertahankan untuk menjaga keterlacakan terhadap rancangan layanan.
 
 Perubahan dari kontrak rancangan harus didokumentasikan beserta alasan, dampak, dan persetujuan pengelola integrasi.
 
@@ -166,14 +179,29 @@ Sumber Data
    React Dashboard
 ```
 
-Pipeline pelatihan model AI dijalankan secara terpisah dari proses permintaan dashboard. Model yang sudah dievaluasi dapat diintegrasikan ke backend untuk inferensi.
+Pipeline pelatihan model AI dijalankan secara terpisah dari proses permintaan dashboard. Model Random Forest terlatih diintegrasikan melalui artefak lokal pada lingkungan pengembangan atau representasi struktur pohon JSON pada lingkungan hosted. Pembacaan prediksi melalui GET mengambil hasil yang telah disimpan.
+
+#### Lingkungan implementasi
+
+| Lapisan | Lokal | Hosted (pengembangan tambahan) |
+|---|---|---|
+| Frontend | React/Vite melalui Docker Compose | Cloudflare Pages |
+| Backend | FastAPI melalui Docker Compose | FastAPI pada Vercel |
+| Basis data | PostgreSQL lokal | PostgreSQL pada Neon |
+| Telemetri sintetis | Worker pengembangan | Penerbit internal berdasarkan permintaan terautentikasi |
+| Inferensi AI | Model lokal tepercaya | Evaluator Random Forest JSON pada backend |
+| Controller aerator | Worker perangkat lunak | Pemrosesan internal terhadap perintah terotorisasi |
+
+Pada lingkungan hosted, browser aktif memicu `POST /api/v1/demo/tick`. Backend mengelola status skenario bersama, menerbitkan observasi sesuai interval nominal lima menit, mengevaluasi prediksi yang memenuhi kriteria, dan memproses perintah aerator yang telah diotorisasi. Penguncian transaksi PostgreSQL mengendalikan publikasi konkuren. Pembaruan dibatasi hingga 12 observasi per permintaan ketika terdapat interval yang terlewat. Prototipe tidak bergantung pada worker kontinu atau nilai tiruan di frontend. Tanpa permintaan aktif, telemetri tidak bergerak secara kontinu.
+
+Rincian struktur modul dan batas integrasi dijelaskan pada [dokumentasi arsitektur](docs/architecture.md).
 
 ### 5.2 Prinsip Arsitektur
 
 Nitrá menerapkan prinsip berikut:
 
 - **Separation of concerns:** akuisisi, penilaian, prediksi, dan pengambilan tindakan memiliki tanggung jawab berbeda.
-- **API contract first:** antarmuka komponen harus mengikuti spesifikasi Deliverable 2.
+- **API contract first:** antarmuka komponen mengikuti spesifikasi dalam Laporan Tugas Besar II3120.
 - **Data traceability:** hasil pengukuran menyimpan identitas sumber dan waktu pencatatan.
 - **Graceful degradation:** kegagalan atau ketidaksiapan AI tidak menghentikan penilaian kondisi aktual.
 - **Human-in-the-loop:** tindakan terhadap aerator memerlukan keputusan pengguna yang berwenang.
@@ -190,7 +218,8 @@ Nitrá menerapkan prinsip berikut:
 | AI | Python, scikit-learn | Pemodelan prediktif dan evaluasi |
 | IoT | ESP32 atau simulator | Pengiriman data pengukuran |
 | Containerization | Docker, Docker Compose | Konsistensi environment pengembangan |
-| Testing | pytest, HTTPX, Ruff | Pengujian backend dan pemeriksaan kode |
+| Testing | pytest, HTTPX, Ruff, Node test runner | Pengujian backend, frontend, dan pemeriksaan kode |
+| Hosted deployment (tambahan) | Cloudflare Pages, Vercel, Neon | Akses demonstrasi berbasis HTTPS dan basis data terkelola |
 | Collaboration | Git, GitHub, GitHub Actions | Version control dan continuous integration |
 
 Teknologi tambahan dapat diperkenalkan jika terdapat kebutuhan yang terukur. Penggunaan message broker, distributed task queue, maupun infrastruktur orkestrasi tidak menjadi prasyarat untuk MVP.
@@ -208,18 +237,20 @@ II3120-Kelompok07-Nitra/
 │   └── pull_request_template.md
 ├── ai/
 │   ├── data/
-│   ├── forecasting/
+│   ├── demo/                 # Pelatihan, ekspor model, dan demonstrasi
+│   ├── forecasting/          # Penelitian historis terpisah
 │   │   └── tests/
-│   └── artifacts/
+│   └── artifacts/            # Artefak pelatihan lokal
 ├── backend/
 │   ├── app/
 │   │   ├── api/
 │   │   │   └── v1/
 │   │   ├── core/
+│   │   ├── demo_models/       # Tiga ekspor JSON model terlatih
 │   │   ├── models/
 │   │   ├── schemas/
 │   │   ├── services/
-│   │   ├── jobs/
+│   │   ├── scripts/
 │   │   ├── db.py
 │   │   └── main.py
 │   ├── migrations/
@@ -228,6 +259,7 @@ II3120-Kelompok07-Nitra/
 │   ├── requirements.txt
 │   └── alembic.ini
 ├── frontend/
+│   ├── README.md
 │   ├── src/
 │   ├── package.json
 │   └── vite.config.js
@@ -249,7 +281,7 @@ II3120-Kelompok07-Nitra/
 └── README.md
 ```
 
-**Keterangan:** direktori tersebut memuat kombinasi modul yang sudah disiapkan dan lokasi untuk implementasi yang masih direncanakan. Keberadaan direktori tidak berarti fitur di dalamnya sudah diimplementasikan.
+**Keterangan:** struktur di atas menampilkan modul utama implementasi. Artefak pelatihan dan data mentah berada di lingkungan lokal, sedangkan tiga representasi JSON model terlatih merupakan aset deployment yang tercatat dalam repositori.
 
 ## 8. Instalasi dan Konfigurasi Lokal
 
@@ -263,7 +295,7 @@ Pengembang memerlukan:
 - Code editor, misalnya Visual Studio Code.
 - Koneksi internet untuk mengunduh image Docker dan dependency.
 
-Python serta Node.js dapat dijalankan melalui container; instalasi langsung di host bersifat opsional untuk workflow lokal tertentu.
+Python serta Node.js dapat dijalankan melalui kontainer. Instalasi langsung di komputer pengembang bersifat opsional untuk alur kerja tertentu.
 
 ### 8.2 Mengambil Repository
 
@@ -309,15 +341,22 @@ NITRA_JWT_TTL_MINUTES=60
 NITRA_CORS_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
 ```
 
-Gunakan password lokal berbeda dari nilai contoh; isi `NITRA_JWT_SECRET` dengan nilai acak yang kuat, bukan placeholder. Buat akun manager/operator sesuai [`docs/security.md`](docs/security.md). File `.env` tidak boleh dimasukkan ke Git.
+Gunakan kata sandi lokal yang berbeda dari nilai contoh dan isi `NITRA_JWT_SECRET` dengan nilai acak yang kuat. Buat akun manager/operator setelah migrasi sesuai [panduan keamanan](docs/security.md). Berkas `.env` dan `.env.cloud` bersifat privat dan tidak dimasukkan ke Git.
 
 Dalam Docker Compose, backend memperoleh alamat database internal dengan hostname `db` dan port `5432`. Alamat `localhost:5434` digunakan oleh aplikasi atau database client yang berjalan langsung di komputer host.
 
 ### 8.4 Menjalankan Aplikasi
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build db backend
+docker compose exec backend python -m alembic upgrade head
+docker compose exec backend python -m app.scripts.seed_demo
+docker compose exec backend python -m app.scripts.create_user --username nitra-manager --role manager
+docker compose exec backend python -m app.scripts.create_user --username nitra-operator --role operator
+docker compose up -d frontend
 ```
+
+Perintah tersebut menyiapkan layanan lokal dan registrasi awal P001. Untuk demonstrasi AI lengkap, gunakan [panduan model dan worker lokal](ai/demo/README.md). Alternatifnya, jalankan [verifikasi hosted secara lokal](ai/demo/README.md#local-hosted-verification) melalui proyek Compose dan basis data terisolasi. Jangan menggabungkan kedua mekanisme penerbitan pada riwayat yang sama.
 
 Periksa status:
 
@@ -349,6 +388,12 @@ docker compose down
 Perintah tersebut menghentikan dan menghapus container proyek, tetapi mempertahankan named volume database.
 
 **Peringatan:** `docker compose down -v` juga menghapus named volume yang dikelola Compose, termasuk data PostgreSQL lokal. Jangan menjalankan perintah tersebut ketika terdapat data yang perlu dipertahankan.
+
+### 8.6 Akses demonstrasi hosted
+
+Lingkungan hosted memanfaatkan proyek Cloudflare Pages, Vercel, dan Neon yang telah disiapkan untuk demonstrasi. Akses menggunakan alamat frontend resmi yang dibagikan kepada pengguna berwenang. Akun manager dan operator mengakses dashboard pada `/`, sedangkan akun yang diberi izin presenter membuka `/demo-control` secara langsung. Presenter merupakan izin tambahan berbasis ID akun, bukan peran bisnis ketiga.
+
+Pengguna tidak perlu menjalankan worker lokal untuk menggunakan demonstrasi hosted. Pengaturan model, skenario, dan basis data dijelaskan pada [panduan hosted](ai/demo/README.md#hosted-prototype), [panduan frontend](frontend/README.md), dan [panduan migrasi](backend/migrations/README.md). Kredensial akses tidak dicantumkan dalam repositori.
 
 ## 9. Pengelolaan Database
 
@@ -389,7 +434,7 @@ Prinsip pengelolaan skema:
 3. Perubahan migration ditinjau sebelum diterapkan secara bersama.
 4. Data contoh dan fixture tidak dianggap sebagai data produksi atau bukti hasil eksperimen.
 
-**Status migration backend:** migration Alembic untuk model bisnis, prediksi, aerator, dan akun pengguna tersedia. Jalankan `docker compose exec backend alembic upgrade head` pada database development masing-masing.
+**Status skema:** Alembic mengelola model bisnis, prediksi, aerator, akun, bukti pengukuran, serta status simulasi persisten. Revisi `af873f954cd2` menambahkan tabel `hosted_demo_state`. Jalankan `docker compose exec backend python -m alembic upgrade head` pada basis data yang dituju dan periksa dengan `alembic check`. Basis data hosted menggunakan `nitra_demo_release` dan prosedur inisialisasi tersendiri yang menghasilkan 2.016 kelompok pembacaan P001 atau 6.048 pengukuran sintetis. Koneksi langsung digunakan untuk administrasi dan koneksi pooled untuk runtime. Lihat [panduan migrasi](backend/migrations/README.md).
 
 ### 9.4 Database untuk Collaborator
 
@@ -403,7 +448,7 @@ Environment integrasi dengan database bersama dapat disiapkan secara terpisah se
 
 Seluruh endpoint bisnis mengikuti prefix `/api/v1`.
 
-Daftar endpoint berdasarkan rancangan Deliverable 2:
+Daftar 18 endpoint bisnis berdasarkan kontrak layanan dalam Laporan Tugas Besar II3120:
 
 | Method | Endpoint | Deskripsi |
 |---|---|---|
@@ -426,7 +471,7 @@ Daftar endpoint berdasarkan rancangan Deliverable 2:
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/status` | Status aerator |
 | GET | `/ponds/{pondId}/aerators/{aeratorId}/commands/{commandId}` | Status perintah aerator |
 
-**Status implementasi API:** 18 endpoint bisnis di atas sudah diimplementasikan. Autentikasi pengguna menggunakan `POST /api/v1/auth/login` dan `GET /api/v1/auth/me` di luar 18 endpoint bisnis. Prediksi demonstrasi berasal dari model sintetis terlatih. Perintah aerator dapat dikonfirmasi oleh controller perangkat lunak tanpa mengklaim konfirmasi fisik.
+**Status implementasi API:** seluruh 18 operasi bisnis di atas tersedia. Autentikasi, pengelolaan pengguna, notifikasi, serta tiga antarmuka pendukung `POST /api/v1/demo/tick`, `GET /api/v1/demo/control`, dan `PATCH /api/v1/demo/control` berada di luar jumlah operasi bisnis awal. Prediksi demonstrasi berasal dari model sintetis terlatih dan perintah aerator diproses oleh controller perangkat lunak. Rincian otorisasi dan batas pengambilan riwayat dijelaskan pada [kontrak API](docs/api-contract/README.md).
 
 Endpoint teknis `/health` dan `/ready` disediakan untuk pemeriksaan aplikasi dan koneksi database. Lihat [`docs/security.md`](docs/security.md) untuk konfigurasi akun dan JWT.
 
@@ -437,7 +482,7 @@ Endpoint teknis `/health` dan `/ready` disediakan untuk pemeriksaan aplikasi dan
 - Timestamp mengikuti ISO 8601 dengan informasi zona waktu.
 - Pengukuran menyertakan identitas kolam, parameter, nilai, satuan, waktu, dan asal data.
 - Data tidak valid atau tidak tersedia tidak boleh diperlakukan otomatis sebagai kondisi aman.
-- Endpoint pembacaan prediksi menggunakan hasil yang telah diproses dan disimpan; pemanggilan GET tidak harus menjalankan training atau prediksi ulang.
+- Endpoint pembacaan prediksi menggunakan hasil yang telah diproses dan disimpan. Pemanggilan GET tidak menjalankan pelatihan atau inferensi ulang.
 
 ## 11. Modul IoT
 
@@ -450,15 +495,11 @@ Endpoint teknis `/health` dan `/ready` disediakan untuk pemeriksaan aplikasi dan
 | Temperatur | `TEMPERATURE` | °C |
 | Salinitas | `SALINITY` | ppt |
 
-### 11.2 Alternatif Perangkat
+### 11.2 Lingkungan integrasi perangkat
 
-Pendekatan IoT dalam prototipe dapat melibatkan:
+Prototipe menyediakan rancangan integrasi ESP32 untuk kanal pH dan temperatur, simulasi ESP32 melalui Wokwi, serta pengirim telemetri sintetis untuk pengujian REST API. P-HYBRID mempertahankan identitas `SEN-HYBRID-001` untuk kanal fisik dan `SIM-DO-001` untuk DO sintetis. Pada lingkungan lokal, DO dapat dipublikasikan melalui replay dataset sintetis. Pada lingkungan hosted, DO dihasilkan oleh penerbit internal yang independen dari kanal fisik.
 
-- ESP32 dengan sensor fisik yang tersedia dan telah diuji.
-- Simulator ESP32.
-- Pengirim data simulasi berbasis script untuk pengujian integrasi backend.
-
-Pemilihan perangkat akhir dan pembuktian pengukuran fisik akan didokumentasikan pada laporan pengujian.
+Rancangan perangkat menggunakan ADS1115, modul pengondisi pH PH-4502C, elektroda E-201C, dan sensor temperatur DS18B20. Firmware referensi dibatasi pada pengoperasian melalui jaringan lokal privat. Validasi fisik mengikuti prosedur kalibrasi dan penerimaan perangkat secara terpisah. Integrasi langsung melalui HTTPS publik berada di luar cakupan firmware saat ini. Lihat [panduan IoT](iot/README.md) dan [protokol pengujian perangkat](iot/esp32/physical/TESTING.md).
 
 ### 11.3 Ketertelusuran Data
 
@@ -470,14 +511,9 @@ Apabila satu perangkat hanya mengukur sebagian parameter secara fisik, data simu
 
 ### 12.1 Tujuan Prediksi
 
-Modul AI dirancang untuk memprediksi nilai masa depan dari empat parameter kualitas air secara terpisah:
+Modul AI mengimplementasikan model *Random Forest Regressor* independen untuk DO, pH, dan temperatur pada P001. Masing-masing model menggunakan 12 observasi valid dengan interval nominal lima menit untuk menghasilkan prediksi 60 menit setelah observasi terakhir. Model menghasilkan perubahan nilai dari kondisi terakhir berdasarkan fitur lag dan statistik riwayat. Salinitas berada di luar cakupan pelatihan dan prediksi prototipe.
 
-- DO.
-- pH.
-- Temperatur.
-- Salinitas.
-
-Metode awal yang direncanakan adalah *Random Forest Regressor*. Pemilihan metode akhir harus mempertimbangkan kecukupan data dan hasil evaluasi eksperimental.
+Dataset historis Montería dan Kaggle digunakan untuk penelitian dan evaluasi metodologis terpisah. Hasil penelitian historis bukan sumber model aplikasi. Model aplikasi dilatih pada lintasan sintetis dengan sumber dan satuan yang konsisten.
 
 ### 12.2 Kesiapan Data
 
@@ -502,13 +538,15 @@ Apabila sistem mengklaim kemampuan peringatan dini prediktif, evaluasi perlu dip
 
 Pipeline AI perlu mendokumentasikan sumber dataset, lisensi, preprocessing, pembagian data, konfigurasi model, parameter pelatihan, serta hasil evaluasi.
 
-Data mentah yang besar dan model hasil pelatihan tidak perlu disimpan langsung dalam Git apabila terdapat mekanisme penyimpanan artefak yang lebih sesuai.
+Data mentah, lintasan pelatihan, berkas joblib, dan keluaran penelitian disimpan secara lokal. Tiga representasi JSON model terlatih pada `backend/app/demo_models/` merupakan pengecualian yang disengaja untuk mendukung inferensi hosted tanpa dependensi scikit-learn pada runtime backend.
 
-**Status implementasi:** model DO, pH, dan temperatur terlatih pada data sintetis menghasilkan prediksi 60 menit melalui layanan backend yang sudah ada. Peringatan prediktif dan dukungan keputusan aerasi terintegrasi untuk DO. Salinitas tetap `unavailable`. Model penelitian Montería dan Kaggle tidak digunakan untuk prediksi aplikasi. Seluruh model belum tervalidasi untuk kolam fisik. Ikuti [panduan demonstrasi](ai/demo/README.md) atau [panduan penelitian](ai/forecasting/README.md).
+Uji kesetaraan numerik ekspor mencakup 4.246 masukan DO, 4.284 masukan pH, dan 4.206 masukan temperatur. Seluruh 12.736 masukan menghasilkan galat absolut maksimum perubahan prediksi sebesar 0,0 terhadap evaluator model asal. Hasil tersebut menunjukkan kesetaraan numerik pada masukan yang diuji, bukan akurasi terhadap kondisi kolam fisik. Evaluasi MAE dan RMSE model sintetis tetap dicatat secara terpisah.
+
+Peringatan prediktif dan dukungan keputusan terintegrasi untuk DO. Prediksi berada dalam domain sintetis, sementara pengambilan keputusan budidaya fisik memerlukan validasi tersendiri. Lihat [panduan demonstrasi](ai/demo/README.md), [ringkasan AI](ai/README.md), dan [hasil penelitian](ai/forecasting/RESULTS.md).
 
 ## 13. Dashboard dan Dukungan Keputusan
 
-Dashboard dirancang untuk menampilkan:
+Dashboard yang terintegrasi dengan backend menyajikan:
 
 - Identitas kolam dan pembacaan kualitas air terbaru.
 - Status normal atau abnormal berdasarkan ambang batas yang berlaku.
@@ -520,7 +558,9 @@ Dashboard dirancang untuk menampilkan:
 
 Antarmuka harus membedakan secara eksplisit antara **pengukuran aktual**, **prediksi AI**, dan **data simulasi**.
 
-Pengoperasian aerator, jika diimplementasikan, memerlukan otorisasi pengguna. Status perintah seperti `queued`, `accepted`, atau `executed` tidak boleh disamakan dengan keberhasilan fisik apabila hanya dikonfirmasi pada tingkat controller.
+Manager mengelola ambang batas, konteks kolam, penugasan, dan undangan akun. Operator melaksanakan penugasan sesuai otorisasinya. Kedua peran dapat mengajukan perintah aerator yang terotorisasi pada lingkungan yang mendukungnya. Controller perangkat lunak mengelola status `queued`, `dispatched`, dan `executed` dengan `physicalStateVerified=false`. Pemulihan kondisi sintetis dipilih secara independen dan tidak menunjukkan pengaruh aerator terhadap kolam fisik.
+
+Pada P001 hosted, riwayat dapat ditinjau melalui rentang 6 jam, 24 jam, dan 7 hari. Mekanisme polling mempertimbangkan visibilitas halaman, kegagalan sementara, dan waktu pembaruan berikutnya. Grafik memisahkan segmen data sintetis ketika interval pengukuran terputus. Presenter yang diizinkan dapat memilih skenario melalui `/demo-control`. Lihat [panduan frontend](frontend/README.md).
 
 ## 14. Pengujian dan Validasi
 
@@ -571,7 +611,7 @@ docker compose exec frontend npm run build
 
 ### 14.3 Dokumentasi Hasil Uji
 
-Setiap skenario pengujian pada Deliverable 3 perlu mencatat:
+Setiap skenario pengujian pada bagian implementasi dan pengujian Laporan Tugas Besar II3120 mencatat:
 
 1. Identitas pengujian.
 2. Kebutuhan atau proses yang diuji.
@@ -584,7 +624,9 @@ Setiap skenario pengujian pada Deliverable 3 perlu mencatat:
 
 Bukti berupa screenshot, log, data uji, atau keluaran evaluasi disimpan dan dirujuk secara terstruktur pada dokumentasi pengujian.
 
-Hasil pengujian yang belum dilaksanakan tidak boleh dicantumkan sebagai hasil aktual.
+Hasil pengujian dicatat sesuai revisi sumber, lingkungan, waktu pelaksanaan, dan bukti yang tersedia. Kasus pengujian bisnis awal tetap relevan karena kontrak layanan dipertahankan. Verifikasi mekanisme hosted melengkapi kasus tersebut tanpa menggantikannya.
+
+Pada revisi implementasi `f62ebc3fda06d86c70162bf31737c6dcbcc4e817`, [GitHub Actions run 45964022786](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786) melaporkan keberhasilan enam pekerjaan CI yang mencakup backend, migrasi dan penerimaan PostgreSQL, frontend, AI, simulator IoT, serta integrasi HTTP IoT. Bukti lokal, hasil CI, pengujian browser, dan verifikasi perangkat fisik merupakan rekaman yang terpisah. Rincian dan riwayat bukti tersedia pada [indeks verifikasi](docs/test-cases/README.md).
 
 ## 15. Kolaborasi Pengembangan
 
@@ -617,7 +659,7 @@ docs/<nama-dokumentasi>
 Setiap perubahan perlu:
 
 1. Memiliki tujuan dan cakupan yang jelas.
-2. Mengikuti kontrak REST API dan rancangan Deliverable 2.
+2. Mengikuti kontrak REST API dan rancangan dalam Laporan Tugas Besar II3120.
 3. Menyertakan pengujian yang relevan.
 4. Mendokumentasikan perubahan penting.
 5. Melalui review sebelum integrasi ke branch utama.
@@ -626,7 +668,7 @@ Ketentuan lebih lanjut tersedia dalam `CONTRIBUTING.md`.
 
 ### 15.3 Continuous Integration
 
-Workflow GitHub Actions disiapkan untuk menjalankan pemeriksaan dasar backend dan build frontend.
+Workflow GitHub Actions menjalankan pemeriksaan backend, migrasi dan penerimaan PostgreSQL terisolasi, pengujian konkurensi hosted, pengujian dan build frontend, pengujian AI, simulator IoT, serta integrasi HTTP IoT.
 
 Keberadaan workflow tidak berarti seluruh pengujian integrasi, kualitas AI, atau pengujian perangkat fisik telah otomatis tercakup.
 
@@ -634,7 +676,7 @@ Keberadaan workflow tidak berarti seluruh pengujian integrasi, kualitas AI, atau
 
 Nitrá dikembangkan dengan mempertimbangkan prinsip:
 
-- Pembatasan akses sesuai peran pengguna.
+- Pembatasan akses melalui JWT, peran manager/operator, dan izin tambahan presenter berbasis ID akun.
 - Validasi identitas sumber pengukuran.
 - Pencatatan perintah yang memengaruhi aktuator.
 - Penanganan pembacaan yang hilang, terlambat, atau tidak valid.
@@ -647,45 +689,39 @@ Rekomendasi AI dan sistem peringatan tidak menggantikan pemeriksaan manusia atau
 
 | Komponen | Status |
 |---|---|
-| Struktur repository | Disiapkan |
-| Docker Compose development | Digunakan dan diuji lokal |
-| FastAPI | Implementasi endpoint bisnis Nitrá |
-| Endpoint health dan readiness | Diimplementasikan |
-| PostgreSQL container | Dikonfigurasi |
-| Alembic foundation | Disiapkan |
-| Model data bisnis dan migration awal | Tersedia melalui Alembic |
-| 18 endpoint bisnis D2 | 18/18 diimplementasikan. Verifikasi melalui kontrak API |
-| Dashboard operasional | Terintegrasi dengan backend untuk demonstrasi |
-| IoT dan simulator | Jalur simulasi tersedia. Sensor fisik memerlukan pengujian terpisah |
-| Dataset AI | Skenario sintetis dan dataset penelitian historis dipisahkan |
-| Training dan evaluasi AI | Model DO, pH, dan temperatur terlatih dan dievaluasi pada skenario sintetis |
-| Acceptance backend | Tes otomatis tersedia. Bukti lokal dan CI perlu dicatat |
-| Pengujian end-to-end AI/IoT/UI | Alur demonstrasi sintetis tersedia. Catat bukti per skenario |
+| Layanan bisnis | 18 operasi REST API sesuai kontrak laporan |
+| Backend dan basis data | FastAPI, PostgreSQL, SQLAlchemy, Alembic, health dan readiness |
+| Dashboard | Monitoring, riwayat, prediksi, notifikasi, penugasan, dan evaluasi penanganan |
+| Autentikasi | JWT, manager/operator, dan izin presenter |
+| Integrasi IoT | Firmware referensi pH dan temperatur, Wokwi, simulator HTTP, serta jalur ingest terotorisasi |
+| AI | Tiga model Random Forest untuk domain sintetis dan penelitian historis terpisah |
+| Aerator | Controller perangkat lunak dengan otorisasi pengguna dan pencatatan status |
+| Verifikasi | Enam pekerjaan CI pada revisi implementasi tercatat berhasil, dengan bukti per skenario pada indeks pengujian |
+| Deployment tambahan | Frontend Cloudflare Pages, backend Vercel, dan basis data Neon. Keberhasilan deployment dilaporkan oleh pengembang |
 
-Status di atas menunjukkan cakupan implementasi, bukan hasil pengujian yang belum dicatat. Prediksi sintetis dan konfirmasi controller perangkat lunak tidak membuktikan akurasi lapangan maupun operasi aerator fisik. Rincian uji: [panduan verifikasi](docs/test-cases/README.md) dan [skenario AI serta demonstrasi](docs/test-cases/ai-demonstration.md).
+Status tersebut menunjukkan cakupan implementasi dan bukti verifikasi yang tersedia. Pengujian sintetis, penerimaan perangkat fisik, dan akurasi lapangan merupakan kategori verifikasi yang berbeda. Rincian uji tersedia pada [panduan verifikasi](docs/test-cases/README.md) dan [skenario AI serta demonstrasi](docs/test-cases/ai-demonstration.md).
 
 ## 18. Keterbatasan Prototipe
 
-Prototipe Nitrá dapat memiliki keterbatasan terkait:
+Ruang lingkup prototipe dibatasi sesuai tujuan pembuktian integrasi layanan dan kontribusi teknologi pada lingkungan akademis.
 
-- Ketersediaan dan kualitas dataset historis.
-- Jumlah sensor fisik yang tersedia.
-- Representativitas data simulasi.
-- Keandalan konektivitas jaringan.
-- Kualitas hasil prediksi pada kondisi tambak yang berbeda.
-- Verifikasi keadaan fisik aktuator.
-- Cakupan pengujian dan generalisasi hasil.
+- Inferensi AI dibatasi pada domain data sintetis dengan horizon 60 menit. Penelitian historis menyediakan evaluasi metodologis, sedangkan validasi pada kolam fisik merupakan kegiatan pengembangan tersendiri.
+- Integrasi IoT mencakup kanal pH dan temperatur melalui rancangan firmware dan antarmuka akuisisi. Pengukuran DO disediakan secara sintetis, sedangkan salinitas berada di luar cakupan pengukuran demonstrasi.
+- Pemrosesan aerator direpresentasikan melalui controller perangkat lunak dan keputusan manusia. Verifikasi aktuasi serta pengukuran dampak fisik berada di luar cakupan.
+- Lingkungan hosted merupakan sarana demonstrasi berbasis permintaan. Pemantauan kontinu tanpa pengguna aktif, jaminan ketersediaan, pengelolaan identitas berskala besar, dan validasi operasional lapangan berada di luar ruang lingkup prototipe.
 
-Keterbatasan tersebut akan dijelaskan berdasarkan kondisi implementasi sebenarnya dalam laporan Deliverable 3.
+Batasan tersebut menjadi dasar interpretasi hasil pengujian dan arah pengembangan berikutnya dalam Laporan Tugas Besar II3120.
 
 ## 19. Referensi dan Dokumen Terkait
 
 **Dokumen akademik utama**
 
 - Deskripsi dan Instruksi Tugas Besar II3120.
-- [Laporan Kelompok 07 — Deliverable 2 II3120](https://docs.google.com/document/d/14E-TXfdAcyoOgPL4SLhZF3VRJp9AMi1FDpPXFU4XVxw/edit).
-- [Presentasi Kelompok 07 — Deliverable 2 II3120](https://docs.google.com/presentation/d/1z3TbNYxM1gxEUkwQMWq-FRt2w1nTAI5Qvhamllf5gi8/edit).
-- Daftar pustaka penelitian yang digunakan pada laporan Deliverable 2.
+- Laporan Tugas Besar II3120 Kelompok 07, yang mencakup analisis kebutuhan, perancangan layanan, implementasi prototipe, dan pengujian.
+- Presentasi Tugas Besar II3120 Kelompok 07.
+- Daftar pustaka penelitian pada laporan tugas besar.
+
+Dokumen [rancangan layanan](https://docs.google.com/document/d/14E-TXfdAcyoOgPL4SLhZF3VRJp9AMi1FDpPXFU4XVxw/edit) dan [presentasi rancangan](https://docs.google.com/presentation/d/1z3TbNYxM1gxEUkwQMWq-FRt2w1nTAI5Qvhamllf5gi8/edit) merupakan rujukan perancangan sebelumnya. Gunakan laporan dan presentasi akhir yang dihimpun oleh kelompok sebagai rujukan akademis utama.
 
 **Dokumentasi teknis**
 
@@ -697,9 +733,13 @@ Keterbatasan tersebut akan dijelaskan berdasarkan kondisi implementasi sebenarny
 
 ## 20. Kepemilikan dan Penggunaan
 
-Repository ini dikembangkan oleh **Kelompok 07** untuk keperluan akademik mata kuliah II3120 di Institut Teknologi Bandung.
+Repository Nitrá dikembangkan oleh Kelompok 07 dalam rangka pemenuhan Tugas Besar mata kuliah II3120 — Layanan Sistem dan Teknologi Informasi di Institut Teknologi Bandung.
 
-Repository saat ini bersifat privat. Izin penggunaan, redistribusi, dan lisensi kode perlu mengikuti keputusan tim serta ketentuan akademik yang berlaku. Belum ada lisensi open-source yang ditetapkan melalui dokumen ini.
+Repository ini tersedia secara publik sebagai bagian dari dokumentasi akademik untuk mendukung transparansi implementasi, ketertelusuran hasil pengembangan, serta reproduksibilitas pengujian prototipe yang dipaparkan dalam Laporan Tugas Besar II3120.
+
+Seluruh implementasi dan dokumentasi dikembangkan untuk kepentingan akademik. Penggunaan, modifikasi, dan redistribusi kode sumber di luar kepentingan tersebut mengikuti ketentuan lisensi yang berlaku serta persetujuan pihak pengembang.
+
+Nitrá merupakan prototipe akademik yang tidak ditujukan untuk penggunaan operasional komersial maupun pengambilan keputusan budidaya secara langsung.
 
 ---
 
