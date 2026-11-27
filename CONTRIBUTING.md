@@ -1,6 +1,6 @@
 # Contributing to Nitrá
 
-Start with the [project overview](README.md), [architecture](docs/architecture.md), and [integration contracts](docs/integration-contracts.md). For AI or sensor work, use the [AI guide](ai/README.md) or [IoT guide](iot/README.md).
+Start with the [project overview](README.md), [architecture](docs/architecture.md) and [integration contracts](docs/integration-contracts.md). Consult the [frontend guide](frontend/README.md), [AI guide](ai/README.md) or [IoT guide](iot/README.md) for the relevant module. The II3120 Project Report defines the academic service design.
 
 ## Working conventions
 
@@ -17,7 +17,7 @@ Start with the [project overview](README.md), [architecture](docs/architecture.m
 - Normal and failure scenarios have appropriate tests.
 - API behavior remains consistent with the design contract, or an approved change is documented in an architectural decision record.
 - User-facing setup and operation instructions are updated.
-- No tokens, `.env` files, large raw datasets, trained model artifacts, or sensitive evidence are committed.
+- Exclude tokens, `.env` files, raw datasets, training trajectories, joblib artifacts and sensitive evidence from Git. The validated Random Forest JSON files in `backend/app/demo_models/` are the explicit deployment asset exception.
 
 ## Module responsibilities
 

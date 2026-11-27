@@ -1,6 +1,6 @@
 # Implementation optimization and release verification
 
-This record supplements the existing verification baseline, rather than replacing its inspected CI and local test logs. It documents the optimization work and local browser testing reported on 27 November 2026 (WIB). Exact final commit SHA, final-revision automated logs and hosted deployment verification have not been supplied. No new full regression was requested after the final UI corrections. Earlier automated and later manual results must not be combined into a single final-commit test total.
+This record supplements the existing verification baseline and documents the optimization work and local browser testing reported on 27 November 2026 (WIB). The measurements and observations below refer to their original local environment and precede the hosted simulation merge. The [additional verification baseline](README.md#additional-hosted-implementation-baseline) records the later merged revision and CI check results. Earlier automated, manual and hosted evidence remain separate execution records. The hosted environment extends access to the prototype without changing the original academic verification objectives.
 
 ## Implementation changes
 
@@ -101,7 +101,7 @@ For repeatable network comparison, clear the sanitized Network log after initial
 
 ## Known limitations and release gates
 
-- Manual observations are valid application data but incompatible with the software aerator's exclusively synthetic P001 history. Forecast reseeding cannot fix the controller's whole-history guard. Use separate Compose projects rather than delete or relabel evidence.
-- Forecast input freshness (five minutes) is distinct from ordinary reading freshness (normally 60 minutes). Missing forecasts do not imply safe water quality. Recovery requires a fresh compatible input window, with explicit catch-up after multiple missed grid intervals.
-- The physical hybrid pond has no aerator; simulated models and software command execution are not evidence of physical forecasting accuracy or actuator effectiveness.
-- Record final branch SHA and CI run, exact failed/skipped cases, and deployment configuration/smoke-check results separately. Cloudflare Pages, Vercel and Neon are not verified by the local browser tests. Do not enable demonstration forecast publication or the software controller in production. Do not connect physical equipment to the software demo.
+- Manual observations are valid application data but outside the exclusively synthetic P001 controller history. Forecast reseeding cannot change the controller's whole-history guard. Use separate Compose projects and preserve source evidence.
+- Forecast input freshness (five minutes) is distinct from ordinary reading freshness (normally 60 minutes). Missing forecasts do not imply safe water quality. Recovery requires a fresh compatible input window. Local workers use explicit catch-up, while hosted requests perform bounded catch-up and preserve explicit pause gaps.
+- P-HYBRID is a separate sensor integration environment without aerator control. Synthetic model inference and software command execution are evidence of the demonstration workflow rather than physical forecasting accuracy or actuator effectiveness.
+- The standalone development forecast and aerator workers remain restricted to development. The additional hosted publisher and software controller are explicitly enabled only in a compatible demonstration database. Do not connect physical equipment to P001. Record cloud configuration, smoke checks and browser observations separately from local performance measurements.

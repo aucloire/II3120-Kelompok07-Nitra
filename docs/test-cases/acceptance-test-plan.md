@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verify the original business REST API operations from Chapter 3.3 of the service-design report using isolated operational scenarios. These tests verify backend behavior, not physical sensor calibration, physical aerator execution, or model accuracy.
+Verify the original business REST API operations defined in the service design section of the II3120 Project Report using isolated operational scenarios. The cases establish backend behavior within the academic prototype scope. Sensor calibration, physical aerator operation and model evaluation follow separate protocols. The original acceptance matrix remains applicable to the unchanged business contract. Additional hosted simulation checks are recorded in the [AI demonstration guide](ai-demonstration.md#hosted-prototype-verification), with the later CI baseline in the [verification index](README.md#additional-hosted-implementation-baseline).
 
 ## Preconditions
 

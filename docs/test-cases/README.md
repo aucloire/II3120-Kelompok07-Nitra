@@ -16,6 +16,25 @@ Backend unit and API tests are under `backend/tests/`. The fast acceptance suite
 
 Invalid, missing or stale data remains unavailable rather than safe by default. Evaluate AI models against persistence per parameter and horizon with explicit split design. Synthetic data must remain distinct from physical readings. Queued requests, software controller acknowledgment, and verified physical equipment state are different claims. Record dashboard and end-to-end results only after executing those scenarios. A synthetic treatment improvement does not establish physical aerator effectiveness.
 
+## Additional hosted implementation baseline
+
+The academic acceptance cases remain applicable to the business contract in the II3120 Project Report. The hosted environment extends the accessibility of the demonstration and adds verification of request-driven publication, presenter authorization and concurrency. It is supplementary to the required prototype and testing scope.
+
+**Source commit:** `f62ebc3fda06d86c70162bf31737c6dcbcc4e817` (`main`, merged implementation of PR #15).
+
+**Execution:** [GitHub Actions run 45964022786](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786), November 27, 2026. All six application CI jobs reported success in the inspected check metadata. The Cloudflare Pages check also reported success. These are suite-level results, not individual assertion counts or physical acceptance evidence.
+
+| Evidence ID | Verification | Observed result | Evidence |
+|---|---|---|---|
+| RELEASE-BE | Ruff and backend pytest | Job succeeded | [Job](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786/job/140388297794) |
+| RELEASE-PG | Alembic, business acceptance and hosted concurrency | Job succeeded | [Job](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786/job/140388297643) |
+| RELEASE-UI | Frontend Node tests and production build | Job succeeded | [Job](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786/job/140388297647) |
+| RELEASE-AI | Historical and synthetic AI test suites | Job succeeded | [Job](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786/job/140388297636) |
+| RELEASE-IOT | Simulator and telemetry preflight | Job succeeded | [Job](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786/job/140388297372) |
+| RELEASE-E2E | Isolated PostgreSQL IoT HTTP integration | Job succeeded | [Job](https://github.com/aucloire/II3120-Kelompok07-Nitra/actions/runs/45964022786/job/140388297638) |
+
+Local model export reported 4,246 DO, 4,284 pH and 4,206 temperature parity cases, each with maximum absolute delta error of 0.0. The combined 12,736 cases establish numerical equivalence for the tested inputs, not field accuracy. Local regression, PostgreSQL concurrency and frontend tests were subsequently reported successful by the developer. The hosted deployment was reported successful. Preserve the actual execution logs, browser screenshots and sanitized API responses as separate evidence. Detailed hosted acceptance, including pause and resume, is recorded per case rather than inferred from CI or deployment success. The hardware protocol remains a separate verification environment.
+
 ## Recorded verification baseline
 
 **Source commit:** `2dad42cf400a15030a3132fb1d4d52bb4da45dca` (`main`, after the AI and repository documentation merges).
@@ -108,6 +127,8 @@ The test implementations are the detailed, executable case specifications for ev
 | Context and device state | `backend/tests/test_cultivation_context.py`, `test_device_context.py` | Context updates, device/source freshness and status | CI-BE |
 | Readiness and acceptance | `backend/tests/test_health.py`, `test_acceptance_workflow.py`, `test_iot_e2e_runner.py` | Health, API contract, isolated acceptance and runner safeguards | CI-BE, CI-PG |
 | AI application | `ai/demo/tests/`, `backend/tests/test_demo_*.py` | Data, features, models, forecasts, provenance, predictive alerts and controller | CI-AI, CI-BE and local artifact-enabled tests |
+| Hosted simulation and model export | `backend/tests/test_hosted_demo.py`, `test_hosted_model.py`, `test_hosted_postgres.py`, `ai/demo/tests/test_export_hosted.py` | Initialization, model representation, access control and concurrent publication | RELEASE-BE, RELEASE-PG, RELEASE-AI |
+| Frontend utility tests | `frontend/src/polling.test.js`, `formatWib.test.js`, `frontend/scripts/profile-build.test.mjs` | Polling behavior, timestamp formatting and build profiling | RELEASE-UI |
 | Historical AI research | `ai/forecasting/tests/` | Temporal splits, data quality, leakage, baselines, transfer, model selection, provenance, shadow diagnostics | CI-AI |
 | IoT HTTP simulator | `iot/simulator/tests/`, `iot/tests/` | Request handling, synthetic scenarios, replay, source metadata and preflight | CI-IOT |
 | IoT HTTP integration | `iot/e2e/test_http_integration.py` | Real HTTP ingestion and database integration with synthetic inputs | CI-E2E |
