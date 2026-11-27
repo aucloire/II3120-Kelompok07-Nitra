@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import app_env
+from app.core.config import app_env, hosted_enabled
 from app.core.hybrid import (
     DEMO_POND_ID,
     DEMO_POND_NAME,
@@ -15,7 +15,15 @@ from app.core.hybrid import (
     DO_SOURCE_ID,
     POND_ID,
 )
-from app.models import Aerator, Measurement, MeasurementEvidence, Pond, Prediction, Reading
+from app.models import (
+    Aerator,
+    Measurement,
+    MeasurementEvidence,
+    Pond,
+    Prediction,
+    Reading,
+    SimulationState,
+)
 from app.services.demo_aerator import safe_demo_aerator
 from app.services.monitoring import _utc
 
@@ -47,7 +55,9 @@ def history(db: Session, now: datetime, pond_id: str = POND_ID, parameter_code: 
     if parameter_code not in UNITS or (parameter_code != "DO" and pond_id != DEMO_POND_ID):
         raise ValueError("Invalid demonstration parameter scope")
     unit = UNITS[parameter_code]
-    if not enabled():
+    hosted = (hosted_enabled() and pond_id == DEMO_POND_ID
+              and db.get(SimulationState, DEMO_POND_ID) is not None)
+    if not enabled() and not hosted:
         raise ValueError("Demonstration forecasting is disabled")
     source_id = DEMO_SOURCES.get(pond_id)
     pond = db.get(Pond, pond_id)

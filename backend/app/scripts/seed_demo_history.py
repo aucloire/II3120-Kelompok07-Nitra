@@ -45,8 +45,10 @@ def synthetic_values(index: int, scenario: str) -> dict[str, float]:
 
 
 def seed_history(db: Session, *, scenario: str, confirmed: bool) -> dict:
-    if app_env() != "development" or not confirmed:
-        raise ValueError("Requires APP_ENV=development and explicit synthetic-data confirmation")
+    from app.core.config import hosted_enabled
+
+    if hosted_enabled() or app_env() != "development" or not confirmed:
+        raise ValueError("Requires APP_ENV=development, hosted mode disabled and explicit synthetic-data confirmation")
     # Keep this publisher isolated from the physical hybrid pond.
     pond = db.scalar(select(Pond).where(Pond.id == DEMO_POND_ID).with_for_update())
     if pond is None or not pond.is_active or pond.name != DEMO_POND_NAME:

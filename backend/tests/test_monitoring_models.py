@@ -28,7 +28,7 @@ def test_core_tables_are_registered():
         "ponds", "devices", "readings", "measurements", "measurement_evidence", "thresholds", "alerts",
         "actions", "action_events", "pond_contexts", "predictions",
         "aerators", "aerator_commands", "aerator_command_events", "app_users",
-        "registration_invitations", "notification_reads",
+        "registration_invitations", "notification_reads", "hosted_demo_state",
     }
     engine.dispose()
 

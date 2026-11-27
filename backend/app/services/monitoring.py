@@ -23,7 +23,8 @@ MAX_FUTURE_SKEW = timedelta(minutes=5)
 
 
 def save_reading(
-    db: Session, pond_id: str, payload: ReadingCreate, *, commit: bool = True
+    db: Session, pond_id: str, payload: ReadingCreate, *, commit: bool = True,
+    evaluate_alerts: bool = True,
 ) -> Reading:
     """Persist one reading, or join a caller-managed internal transaction."""
     pond = db.get(Pond, pond_id)
@@ -32,10 +33,19 @@ def save_reading(
     if not pond.is_active:
         raise HTTPException(status_code=409, detail="Pond is inactive")
 
-    from app.core.hybrid import allowed_hybrid_reading
+    from app.core.config import hosted_enabled
+    from app.core.hybrid import DEMO_POND_ID, DEMO_SOURCE_ID, allowed_hybrid_reading
 
     if not allowed_hybrid_reading(pond_id, payload):
         raise HTTPException(status_code=422, detail="Demonstration pond/source/parameter mismatch")
+    hosted_pond = hosted_enabled() and pond_id == DEMO_POND_ID
+    if hosted_pond and (payload.source_type is not SourceType.SIMULATION
+                        or payload.source_identifier != DEMO_SOURCE_ID
+                        or {item.parameter_code for item in payload.measurements} != {
+                            ParameterCode.DO, ParameterCode.PH, ParameterCode.TEMPERATURE}):
+        raise HTTPException(status_code=403, detail="P001 requires complete hosted synthetic telemetry")
+    if not evaluate_alerts and not hosted_pond:
+        raise ValueError("Skipping historical alert processing is restricted to hosted P001")
 
     if payload.source_type is SourceType.IOT:
         device = db.get(Device, payload.device_id)
@@ -89,7 +99,8 @@ def save_reading(
         db.flush()  # Evidence and measurements commit (or roll back) together.
         from app.services.alerts import process_actual_alerts
 
-        process_actual_alerts(db, reading, items)
+        if evaluate_alerts:
+            process_actual_alerts(db, reading, items)
         if commit:
             db.commit()
         else:
