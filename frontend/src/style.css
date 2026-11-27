@@ -99,3 +99,11 @@ html{scrollbar-gutter:stable}
 .chart-space{height:auto;min-height:288px;overflow-x:auto;overflow-y:hidden;padding-bottom:8px}
 .trend-svg{min-width:760px;touch-action:pan-x pan-y}
 @media(max-width:700px){.notification-list{height:min(38vh,300px)}.manual-reading-button.btn{width:100%}}
+
+/* Allow risk descriptions to wrap at intermediate widths, not only on phones. */
+.risk-alert{height:auto;min-height:69px;padding-top:12px;padding-bottom:12px;overflow:visible}
+.risk-alert:before{border-radius:9px 0 0 9px}
+.risk-copy p{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.risk-copy strong{overflow-wrap:anywhere}
+.treatment-cancel-button.btn{color:#993c3c;border-color:#c78e8e}
+@media(max-width:700px){.risk-alert{min-height:84px}}
