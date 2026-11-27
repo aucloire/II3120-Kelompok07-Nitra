@@ -6,14 +6,14 @@
 **Kelompok 07 — Institut Teknologi Bandung**  
 **Nitrá — Prototype and Testing | 2026** <br>
 **Anggota Kelompok:**
-| Nama Lengkap | NIM | Peran |
-| :--- | :---: | ---: |
-| Keira Amelie Hanayesha | 18224003 |  |
-| Keisha Daffa Aryani | 18224009 |  |
-| Aldyto Rafif Abhinaya | 18224043 |  |
-| Ellaine Juvina | 18224071 |  |
-| Stephanie Mae | 18224117 |  |
-| Firanti Naulia Fasya | 18224119 |  |
+| Nama Lengkap | NIM |
+| :--- | :---: |
+| Keira Amelie Hanayesha | 18224003 |
+| Keisha Daffa Aryani | 18224009 |
+| Aldyto Rafif Abhinaya | 18224043 |
+| Ellaine Juvina | 18224071 |
+| Stephanie Mae | 18224117 |
+| Firanti Naulia Fasya | 18224119 |
 
 ---
 
@@ -733,9 +733,13 @@ Dokumen [rancangan layanan](https://docs.google.com/document/d/14E-TXfdAcyoOgPL4
 
 ## 20. Kepemilikan dan Penggunaan
 
-Repository ini dikembangkan oleh **Kelompok 07** untuk keperluan akademik mata kuliah II3120 di Institut Teknologi Bandung.
+Repository Nitrá dikembangkan oleh Kelompok 07 dalam rangka pemenuhan Tugas Besar mata kuliah II3120 — Layanan Sistem dan Teknologi Informasi di Institut Teknologi Bandung.
 
-Repository saat ini bersifat privat. Izin penggunaan, redistribusi, dan lisensi kode perlu mengikuti keputusan tim serta ketentuan akademik yang berlaku. Belum ada lisensi open-source yang ditetapkan melalui dokumen ini.
+Repository ini tersedia secara publik sebagai bagian dari dokumentasi akademik untuk mendukung transparansi implementasi, ketertelusuran hasil pengembangan, serta reproduksibilitas pengujian prototipe yang dipaparkan dalam Laporan Tugas Besar II3120.
+
+Seluruh implementasi dan dokumentasi dikembangkan untuk kepentingan akademik. Penggunaan, modifikasi, dan redistribusi kode sumber di luar kepentingan tersebut mengikuti ketentuan lisensi yang berlaku serta persetujuan pihak pengembang.
+
+Nitrá merupakan prototipe akademik yang tidak ditujukan untuk penggunaan operasional komersial maupun pengambilan keputusan budidaya secara langsung.
 
 ---
 
