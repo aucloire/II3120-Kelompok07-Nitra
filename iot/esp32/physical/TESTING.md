@@ -1,6 +1,6 @@
 # Nitrá | IoT verification and evidence
 
-Software verification and physical acceptance establish different properties. Native and simulator tests exercise code with controlled input, not sensors. Docker tests exercise the ingestion API and database with synthetic input. Hardware acceptance requires actual purchased devices, measurement references and the running application. No physical acceptance result has been recorded.
+Software verification and physical acceptance establish different properties. Native and simulator tests exercise code with controlled input. Docker tests exercise the ingestion API and database with synthetic input. The hardware protocol defines a separate supervised verification environment with reference instruments and a running application. The following hardware cases retain their recorded execution statuses. Hosted software access and independent synthetic DO are additional demonstration capabilities, not substitutes for these acceptance cases.
 
 ## Automated verification
 

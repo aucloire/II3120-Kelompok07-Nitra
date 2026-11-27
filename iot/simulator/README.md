@@ -2,7 +2,7 @@
 
 This development-only simulator generates synthetic water-quality readings and submits them to the existing ingestion API. It does not read physical sensors, perform AI inference, or issue aerator commands. The backend rejects simulation sources outside `APP_ENV=development`.
 
-For the integrated AI demonstration, use the [synthetic pond scenario runner](../../ai/demo/README.md) instead. **Run the examples below only against an isolated local regression database.** They use P001 with `SIM-001` and may include salinity or short measurement intervals. Mixing these records into the integrated P001 history can invalidate forecasts and prevent scenario advancement. Do not send this simulator to P-HYBRID.
+For the integrated AI demonstration, use the [local scenario runner or hosted internal publisher](../../ai/demo/README.md) instead. **The examples below are restricted to an isolated local regression database.** They use P001 with `SIM-001` and may include salinity or short measurement intervals. Mixing these records into active demonstration history can invalidate forecasts and prevent scenario advancement. Do not target hosted P001 or P-HYBRID.
 
 ## Setup and execution
 
