@@ -78,7 +78,8 @@ export default function RecheckPicker({ pondId, action, performedAt, identity, d
     {selection && !selected && !loading && <p className="modal-note">The selected reading is no longer eligible. <button type="button" className="command-review" onClick={()=>onSelection('')}>Clear selection</button></p>}
     {error && <p className="form-error" role="alert">Unable to load readings: {error}</p>}
     {info && <p className="treatment-info" role="status">{info}</p>}
-    {!manual && <ActionButton className="btn-secondary manual-reading-button" icon="plus" disabled={disabled || saving || !from} onClick={() => {setManual(true);setRecordError('');}}>Record a manual reading</ActionButton>}
+    {!manual && import.meta.env.VITE_HOSTED_DEMO === 'true' && pondId === 'P001' && !demo && <p className="modal-note">Select a subsequent simulated reading to recheck P001.</p>}
+    {!manual && !(import.meta.env.VITE_HOSTED_DEMO === 'true' && pondId === 'P001' && !demo) && <ActionButton className="btn-secondary manual-reading-button" icon="plus" disabled={disabled || saving || !from} onClick={() => {setManual(true);setRecordError('');}}>Record a manual reading</ActionButton>}
     {manual && <div className="treatment-measurement">
       {!demo && pondId === 'P001' && <p className="aerator-warning" role="status">Manual readings in P001 can interrupt synthetic forecasts and the scenario runner. Prefer a simulated recheck; record only real observations here.</p>}
       <label className="field"><span>{parameter.label}{parameter.unit ? ` (${parameter.unit})` : ''}</span><input type="text" inputMode="decimal" value={value} disabled={disabled || saving} onChange={e => setValue(e.target.value)} placeholder="Enter measured value"/></label>

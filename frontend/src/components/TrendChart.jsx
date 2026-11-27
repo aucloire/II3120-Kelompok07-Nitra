@@ -65,7 +65,15 @@ function chartInfo(history, forecast, threshold, demo = false, window) {
   const points = readings.map((x,i) => ({ x: toX(Date.parse(x.recordedAt)), y: toY(x.value), v:x.value, t:x.recordedAt, sourceType:x.sourceType }));
   const last = points.at(-1);
   const predictionPoint = predicted == null ? null : { x: toX(target), y: toY(predicted), v: predicted, t:forecast.targetAt };
-  return { readings, points, last, predictionPoint, curve: curvePath(points), min, max, ticks, right, toY, x0, x1, y0, y1, threshold: threshold?.minValue, upperThreshold: threshold?.maxValue, start, end, toX };
+  const segments = [[]];
+  for (const point of points) {
+    const previous = segments.at(-1).at(-1);
+    if (import.meta.env.VITE_HOSTED_DEMO === 'true' && !demo && previous?.sourceType === 'simulation' && point.sourceType === 'simulation' && Date.parse(point.t) - Date.parse(previous.t) > 330000) segments.push([]);
+    segments.at(-1).push(point);
+  }
+  const curve = segments.map(curvePath).join(' ');
+  const area = segments.map(segment => `${curvePath(segment)} L${segment.at(-1).x},${y1} L${segment[0].x},${y1} Z`).join(' ');
+  return { readings, points, last, predictionPoint, curve, area, isolated: segments.filter(segment => segment.length === 1).map(segment => segment[0]), min, max, ticks, right, toY, x0, x1, y0, y1, threshold: threshold?.minValue, upperThreshold: threshold?.maxValue, start, end, toX };
 }
 
 export default function TrendChart({ demo = false, parameter, onParameter, range, onRange, history, prediction, threshold, loading, error, window, onRetry }) {
@@ -116,7 +124,8 @@ export default function TrendChart({ demo = false, parameter, onParameter, range
               <linearGradient id="observed-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#dcecef" stopOpacity=".55"/><stop offset="1" stopColor="#dcecef" stopOpacity=".35"/></linearGradient>
             </defs>
             {info.ticks.map((v,i)=>{let y=info.toY(v);return <g key={i}><line x1="35" x2={info.right} y1={y} y2={y} stroke="#dfe9eb" strokeWidth="1"/><text x="5" y={y+4} fontSize="11" fill="#526a73">{v.toFixed(1)}</text></g>})}
-            <path d={`${info.curve} L${info.last.x},${info.y1} L${info.points[0].x},${info.y1} Z`} fill="url(#observed-fill)"/>
+            <path d={info.area} fill="url(#observed-fill)"/>
+            {info.isolated.map(point => <circle key={point.t} cx={point.x} cy={point.y} r="2.5" fill="#2b7288"/>)}
             {info.predictionPoint && <rect x={info.last.x} y={info.y0} width={info.right-info.last.x} height={info.y1-info.y0} fill="#e8f2f3"/>}
             {Number.isFinite(info.threshold) && <>
               <rect x="35" y={info.toY(info.threshold)} width={info.right-info.x0} height={Math.max(0,info.y1-info.toY(info.threshold))} fill="#fbe9e0" opacity=".62" />

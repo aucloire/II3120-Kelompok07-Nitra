@@ -63,7 +63,7 @@ export const nitraApi = {
   me: (signal) => api('/auth/me', { signal }),
   ponds: (signal) => api('/ponds', { signal }),
   latestReadings: (id, signal) => api(`${pondPath(id)}/readings/latest`, { signal }),
-  readings: (id, code, from, signal, to = new Date().toISOString()) => api(`${pondPath(id)}/readings?parameterCode=${encodeURIComponent(code)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=100`, { signal }),
+  readings: (id, code, from, signal, to = new Date().toISOString(), limit = 100) => api(`${pondPath(id)}/readings?parameterCode=${encodeURIComponent(code)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${limit}`, { signal }),
   predictions: (id, signal) => api(`${pondPath(id)}/predictions/latest`, { signal }),
   alerts: (id, signal) => api(`${pondPath(id)}/alerts?status=active`, { signal }),
   recommendations: (id, signal) => api(`${pondPath(id)}/recommendations`, { signal }),
