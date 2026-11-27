@@ -107,3 +107,17 @@ html{scrollbar-gutter:stable}
 .risk-copy strong{overflow-wrap:anywhere}
 .treatment-cancel-button.btn{color:#993c3c;border-color:#c78e8e}
 @media(max-width:700px){.risk-alert{min-height:84px}}
+
+/* Keep decision-support status and content inside the card at narrow widths. */
+.support-panel{height:auto;min-height:223px}
+.support-kicker{flex-wrap:wrap;gap:8px}
+.support-icon,.support-kicker .badge-dot{flex-shrink:0}
+.support-kicker>strong{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.support-kicker .badge{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.support-reasons li{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.support-buttons{flex-wrap:wrap}
+.support-buttons .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.support-buttons .btn-primary{flex:1 1 160px}
+@media(max-width:1050px){.support-panel{min-height:232px}.right-column{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.right-column{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:450px){.support-buttons .btn-primary{flex:auto}}
