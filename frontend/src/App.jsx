@@ -170,7 +170,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const requestRef = useRef(null);
   const statusSnapshot = aeratorSnapshot?.pondId === pondId ? aeratorSnapshot : null;
   const aeratorStatus = DEMO ? snapshot.aerator : statusSnapshot?.value;
-  const statusProblem = DEMO ? '' : statusSnapshot?.error || (!statusSnapshot?.value ? 'Aerator status unavailable.' : '');
+  const statusProblem = DEMO ? '' : pondId === 'P-HYBRID' ? 'No aerator configured for this demonstration pond.' : statusSnapshot?.error || (!statusSnapshot?.value ? 'Aerator status unavailable.' : '');
   const command = aeratorStatus?.latestCommand || null;
   const hybridDemo = !DEMO && pondId === 'P-HYBRID';
   const canControl = Boolean(!hybridDemo && pondId && (DEMO || ['manager','operator'].includes(role)) && aeratorStatus?.isActive !== false && aeratorStatus && !statusProblem && !inFlight(command));
@@ -299,7 +299,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   }, [pondId, parameter, range, historyRefresh]);
 
   useEffect(() => {
-    if (DEMO || !pondId) return;
+    if (DEMO || !pondId || pondId === 'P-HYBRID') return;
     return startPolling(async signal => {
       try {
         const value = await nitraApi.aerator(pondId, AERATOR_ID, signal);
