@@ -2,9 +2,27 @@
 
 Use this guide with the [application demonstration](../../ai/demo/README.md). It consolidates the existing model, backend and browser scenarios. All data and equipment acknowledgments in these cases are synthetic. Physical validation is a separate activity. The expected results are specifications. Automated results below are confirmed by named test outcomes in the local evidence archive. Browser results remain earlier developer reports.
 
+## Hosted prototype verification
+
+Use the [hosted prototype configuration](../../ai/demo/README.md#hosted-prototype) instead of the local workers described in the remainder of this guide. The following checks supplement, rather than replace, the existing academic cases. Expected outcomes are specifications and must be recorded separately from observed results.
+
+| Case | Verification | Expected evidence |
+|---|---|---|
+| HOST-SIM-01 | Export all three trusted trained models | Source artifact checksums, case counts, maximum absolute delta error, asset sizes |
+| HOST-SIM-02 | Apply migrations and initialize twice | Schema check, 2,016 initial batches, 6,048 measurements, zero duplicate rows |
+| HOST-SIM-03 | Run `tests/test_hosted_postgres.py` using an isolated PostgreSQL database | Concurrent requests produce one due reading and three predictions when eligible |
+| HOST-SIM-04 | Login as separate manager, operator and authorized presenter | Authenticated dashboard, denied control access for ordinary accounts, successful control for presenter |
+| HOST-SIM-05 | Select 6H, 24H and 7D and observe new measurements without workers | Historical coverage, actual timestamps, synthetic labels and current forecast origins |
+| HOST-SIM-06 | Select decline, hold and recovery, link an actual alert to a treatment | Assignment notification, human-authorized command lifecycle, later valid recheck, evaluation without physical causality claims |
+| HOST-SIM-07 | Pause beyond a due interval, observe stale status, resume | No appended readings while paused, no fabricated gap readings, restored forecasts only after compatible observations |
+| HOST-SIM-08 | Switch to P-HYBRID | Independently labeled synthetic DO, physical pH and temperature only when received, no operational forecast or aerator |
+| HOST-SIM-09 | Verify the actual HTTPS deployment without local workers | Deployed revision, redacted API responses, screenshots and production/preview database isolation |
+
+The developer reported successful model export, backend and PostgreSQL verification, frontend tests and build, and the main local browser workflows. The exact exporter result was 4,246 DO, 4,284 pH and 4,206 temperature parity cases with zero maximum absolute delta error for each. Record final test logs, pause/resume observations and hosted evidence in the verification index before claiming full acceptance. These results do not establish field accuracy or physical equipment performance.
+
 ## Execution and evidence
 
-From the repository root, build the AI image, train DO and both auxiliary models and configure the local services as described in the demonstration guide. Keep `.env`, tokens and generated artifacts out of Git. Use isolated test fixtures for automated verification. For browser cases use an explicitly synthetic P001 database with development opt-in, all trusted artifacts, the manager and operator accounts, and the reserved unconnected software aerator. Do not use a physical pond or delete history.
+From the repository root, build the AI image, train DO and both auxiliary models and configure the local services as described in the demonstration guide. Keep `.env`, tokens and local training artifacts out of Git. The three explicitly exported JSON deployment models are the documented exception. Use isolated test fixtures for automated verification. For browser cases use an explicitly synthetic P001 database with development opt-in, all trusted artifacts, the manager and operator accounts, and the reserved unconnected software aerator. Do not use a physical pond or delete history.
 
 ```powershell
 $repo = (Get-Location).Path

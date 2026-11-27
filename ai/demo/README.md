@@ -14,8 +14,67 @@ This guide runs the application using trained synthetic models and the real back
 - [Hybrid pond and offline inference](#hybrid-pond-and-offline-inference)
 - [Input and publication contract](#input-and-publication-contract)
 - [Troubleshooting](#troubleshooting)
+- [Hosted prototype](#hosted-prototype)
 
 For verification, use the [central AI demonstration test guide](../../docs/test-cases/ai-demonstration.md). For historical field dataset research, see the [research guide](../forecasting/README.md).
+
+## Hosted prototype
+
+The hosted application uses the existing FastAPI backend, React dashboard and PostgreSQL database. It requires neither a continuous simulation worker nor a browser-side mock data mode. Authenticated, visible browser sessions request `POST /api/v1/demo/tick`. The backend serializes publishers, appends due observations and executes existing human-authorized software aerator commands. With no active session, telemetry does not advance continuously. Catch-up is bounded to twelve observations and longer inactivity may leave a visible gap. The `/demo-control` page and `GET` or `PATCH /api/v1/demo/control` require an explicitly allowlisted user ID. Ordinary manager and operator permissions are unchanged.
+
+### Export deployment models
+
+Use the existing trusted local joblib artifacts and the training image. Do not download or load untrusted joblib files.
+
+```powershell
+$repo = (Get-Location).Path
+docker run --rm --mount "type=bind,source=$repo,target=/workspace" -w /workspace `
+  nitra-ai-research:local python -m unittest ai.demo.tests.test_export_hosted -v
+docker run --rm --mount "type=bind,source=$repo,target=/workspace" -w /workspace `
+  nitra-ai-research:local python -m ai.demo.export_hosted --trusted-local-artifacts
+```
+
+The exporter validates the source manifests, checksums and numerical parity against the original models. The intentional Git-tracked deployment assets are `backend/app/demo_models/do.json`, `ph.json` and `temperature.json`. They contain learned tree structures and source model metadata, not raw datasets or executable serialized objects. The exporter enforces a 12 MB limit per model. The reported export contained 5,277,141 bytes in total with zero absolute delta error across 12,736 tested inputs. This establishes tested numerical parity, not physical forecasting accuracy. Preserve the original artifact SHA-256 values in the exported metadata and keep raw training data and joblib files out of Git.
+
+### Local hosted verification
+
+Use a new Compose project and isolated database. The ordinary development environment and local worker commands in later sections remain supported separately.
+
+```powershell
+$env:POSTGRES_DB = "nitra_demo_local"
+$env:FRONTEND_PORT = "5176"
+$env:BACKEND_PORT = "8004"
+$env:DB_PORT = "5436"
+$env:VITE_API_BASE_URL = "http://localhost:8004/api/v1"
+$dc = @("-p", "nitra-hosted-demo", "-f", "docker-compose.yml", "-f", "ai/demo/compose.hosted.yml")
+docker compose @dc up -d --build db backend
+docker compose @dc exec -T backend python -m alembic upgrade head
+docker compose @dc exec -T backend python -m alembic check
+docker compose @dc exec -T backend python -m app.scripts.initialize_hosted_demo --confirm-clean-demo-database
+```
+
+The initializer registers both ponds and seeds 2,016 five-minute P001 reading batches containing 6,048 synthetic measurements with provenance. Repeat initialization is non-destructive. An incompatible database is rejected. Use `python -m app.scripts.create_user --username <username> --role manager` or `--role operator` within the backend container to create accounts interactively. Set `NITRA_DEMO_PRESENTER_USER_IDS` to the designated account UUID, recreate the backend and start the frontend using `docker compose @dc up -d frontend`. Open `http://localhost:5176` or `/demo-control` with the appropriate authenticated account. Never publish credentials or tokens.
+
+### Hosted configuration
+
+Use the existing frontend and backend projects. Apply migrations and initialize a clean PostgreSQL database named `nitra_demo_release` within the existing Neon project before enabling hosted execution. Preserve the old database and deployment settings for rollback. Database initialization is an explicit administrative operation, not part of startup. Set environment variables server-side and separately for production and preview.
+
+| Setting | Hosted release |
+|---|---|
+| `APP_ENV` | `production` |
+| `DATABASE_URL` | Private connection to the clean release database |
+| `NITRA_HOSTED_DEMO_DATABASE` | `nitra_demo_release` |
+| `NITRA_ENABLE_HOSTED_DEMO` | `1` |
+| `NITRA_ENABLE_DEMO_FORECASTS` | `0` |
+| `NITRA_ENABLE_HOSTED_HYBRID_DO` | `1` for hosted synthetic hybrid DO |
+| `NITRA_DEMO_PRESENTER_USER_IDS` | Comma-separated authorized account UUIDs |
+| `VITE_HOSTED_DEMO` | `true` |
+| `VITE_DEMO_MODE` | `false` |
+| `VITE_API_BASE_URL` | Existing HTTPS API URL |
+
+Retain secure JWT configuration, exact HTTPS CORS origins and device-specific credentials. Do not expose backend secrets in frontend variables. Disable preview deployments or configure an independent preview database and credentials before pushing a branch. Merely disabling hosted simulation does not disable ordinary authenticated write endpoints. If hosted preview simulation is enabled, its database name must begin with `nitra_demo_preview_`. Do not run local scenario, forecast, hybrid DO or aerator workers against the hosted database.
+
+P001 accepts only the reserved hosted synthetic publisher and uses fresh, compatible 12-observation history for one-hour prediction. Hold continues emitting new observations. Pause stops telemetry and does not backfill the explicit pause interval. After a gap, a new compatible history may be needed before forecasts return. P-HYBRID retains separately authenticated physical pH and temperature and optional synthetic DO, with no operational AI or aerator. No salinity, physical actuator verification or causal aeration effect is claimed. Use the [verification guide](../../docs/test-cases/ai-demonstration.md#hosted-prototype-verification) for acceptance evidence.
 
 ## Train the models
 

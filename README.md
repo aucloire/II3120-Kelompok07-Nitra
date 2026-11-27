@@ -29,7 +29,7 @@ Repository ini digunakan untuk mengembangkan dan menguji prototipe Nitrá pada m
 
 **Panduan penggunaan:**
 
-- [Demonstrasi aplikasi dengan AI dan data sintetis](ai/demo/README.md).
+- [Demonstrasi aplikasi dengan AI dan data sintetis](ai/demo/README.md), termasuk [konfigurasi prototipe hosted](ai/demo/README.md#hosted-prototype).
 - [Ringkasan modul AI](ai/README.md), [reproduksi penelitian](ai/forecasting/README.md), dan [hasil penelitian](ai/forecasting/RESULTS.md).
 - [Panduan verifikasi dan bukti pengujian](docs/test-cases/README.md).
 - [Optimasi implementasi, hasil verifikasi E2E, dan batasan pengukuran kinerja](docs/test-cases/optimization-verification.md).
