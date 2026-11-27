@@ -64,6 +64,12 @@ jobs:
           python -m alembic check
       - name: Run isolated PostgreSQL acceptance cases
         run: python -m app.scripts.run_acceptance
+      - name: Verify hosted initialization and concurrent ticks
+        env:
+          NITRA_HOSTED_POSTGRES_TEST_URL: postgresql+psycopg://nitra:ci_only_temporary_password@db:5432/nitra_demo_concurrency_ci
+        run: |
+          python -c "import psycopg; conn=psycopg.connect('postgresql://nitra:ci_only_temporary_password@db:5432/nitra_ci', autocommit=True); conn.execute('CREATE DATABASE nitra_demo_concurrency_ci'); conn.close()"
+          python -m pytest -q tests/test_hosted_postgres.py
 
   frontend:
     name: Frontend build

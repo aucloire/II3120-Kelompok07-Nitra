@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import IconButton from './components/IconButton';
-import { nitraApi, formatWib, safeNumber, formatThreshold } from './api';
+import { api, nitraApi, formatWib, safeNumber, formatThreshold } from './api';
 import { isTransient, retryDelay, startPolling } from './polling';
 import { advanceRefresh, INITIAL_REFRESH, CONTEXT_INTERVAL_MS } from './dashboardRefresh';
 import { demoPonds, makeDemoData } from './demo';
@@ -15,6 +15,7 @@ import waterDrop from './assets/nitra-water-drop.svg';
 import pondContour from './assets/pond-contour.svg';
 
 const DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
+const HOSTED = import.meta.env.VITE_HOSTED_DEMO === 'true';
 const AERATOR_ID = 'AER-001';
 const inFlight = command => ['queued', 'dispatched'].includes(command?.commandStatus);
 const failed = command => ['failed', 'expired'].includes(command?.commandStatus);
@@ -151,6 +152,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const [loading, setLoading] = useState(!DEMO);
   const [error, setError] = useState(null);
   const [historyError, setHistoryError] = useState(null);
+  const [demoError, setDemoError] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(!DEMO);
   const [lastRefresh, setLastRefresh] = useState(null);
   const [chartWindow, setChartWindow] = useState(null);
@@ -178,7 +180,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
   const { monitoring: refresh, ponds: pondRefresh, history: historyRefresh, context: contextRefresh, aerator: aeratorRefresh } = refreshVersions;
   const invalidate = useCallback(scope => setRefreshVersions(previous => advanceRefresh(previous, scope)), []);
   const contextForPond = contextSnapshot?.pondId === pondId ? contextSnapshot : null;
-  const dashboardError = [pondError, error, contextForPond?.error && `context: ${contextForPond.error}`].filter(Boolean).join(' · ');
+  const dashboardError = [pondError, error, demoError?.pondId === pondId && demoError.message, contextForPond?.error && `context: ${contextForPond.error}`].filter(Boolean).join(' · ');
   const data = { ...(DEMO ? snapshot : { ...(snapshotKey === pondId ? snapshot : INITIAL), history: historyKey === `${pondId}/${parameter}/${range}` ? snapshot.history : [], context: contextForPond?.value ?? null }), aerator: aeratorStatus || null };
   const pond = ponds.find(p => p.pondId === pondId);
 
@@ -280,7 +282,8 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       const to = new Date().toISOString();
       const from = dateFromRange(range);
       try {
-        const result = await nitraApi.readings(pondId, parameter, from, signal, to);
+        const limit = HOSTED && pondId === 'P001' ? (range === '7D' ? 2100 : range === '24H' ? 300 : 100) : 100;
+        const result = await nitraApi.readings(pondId, parameter, from, signal, to, limit);
         if (signal.aborted) return;
         setData(previous => ({ ...previous, history: result.readings || [] }));
         setChartWindow({from,to});
@@ -295,7 +298,7 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       } finally {
         if (!signal.aborted) setHistoryLoading(false);
       }
-    }, { interval: 60000 });
+    }, { interval: HOSTED && pondId === 'P001' ? 300000 : 60000 });
   }, [pondId, parameter, range, historyRefresh]);
 
   useEffect(() => {
@@ -311,6 +314,25 @@ export default function App({ identity, onLogout, onInvitations } = {}) {
       }
     }, { interval: 5000 });
   }, [pondId, aeratorRefresh]);
+
+  useEffect(() => {
+    if (!HOSTED || DEMO || !['P001', 'P-HYBRID'].includes(pondId)) return;
+    let lastOrigin = null;
+    return startPolling(async signal => {
+      try {
+        const result = await api(`/demo/tick?pondId=${encodeURIComponent(pondId)}`, { method: 'POST', signal });
+        if (signal.aborted) return;
+        setDemoError(null);
+        const newOrigin = result.latestRecordedAt && result.latestRecordedAt !== lastOrigin;
+        if (result.latestRecordedAt) lastOrigin = result.latestRecordedAt;
+        if (result.readingsAdded || result.predictionsAdded || newOrigin) invalidate('telemetry');
+        return result.nextPollMs;
+      } catch (err) {
+        if (!signal.aborted) setDemoError({pondId, message: `Synthetic telemetry: ${err.message}`});
+        throw err;
+      }
+    }, { interval: 30000 });
+  }, [pondId, aeratorRefresh, invalidate]);
 
   const open = useCallback((type, extra = {}) => {
     setProblem('');

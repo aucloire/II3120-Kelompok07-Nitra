@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import app_env
+from app.core.config import app_env, hosted_enabled, validate_hosted_config
 from app.core.hybrid import DEMO_POND_ID, DEMO_POND_NAME, DEMO_SOURCE_ID
-from app.models import Aerator, AeratorCommand, AeratorCommandEvent, Pond, Reading
+from app.models import Aerator, AeratorCommand, AeratorCommandEvent, Pond, Reading, SimulationState
 from app.services.aerators import PENDING_STATUSES, _expire_commands, _require_aerator
 
 AERATOR_ID = "AER-001"
@@ -29,16 +29,24 @@ def safe_demo_aerator(aerator: Aerator) -> bool:
             and aerator.reported_state in {"on", "off"})
 
 
-def tick(db: Session, *, confirmed: bool) -> dict:
+def tick(db: Session, *, confirmed: bool, hosted: bool = False) -> dict:
     """Advance one authorized command transition. The caller commits the transaction.
 
     The simulator has no hardware interface. It does not write readings, choose
     treatments, complete actions or infer a change in dissolved oxygen.
     """
-    if (not confirmed or app_env() != "development"
-            or os.getenv("NITRA_ENABLE_DEMO_FORECASTS") != "1"):
-        raise ValueError("Requires development demonstration mode and explicit simulation confirmation")
-    pond = db.scalar(select(Pond).where(Pond.id == DEMO_POND_ID).with_for_update())
+    if hosted:
+        validate_hosted_config()
+    local_allowed = (app_env() == "development"
+                     and os.getenv("NITRA_ENABLE_DEMO_FORECASTS") == "1")
+    hosted_allowed = (hosted and hosted_enabled()
+                      and db.get(SimulationState, DEMO_POND_ID) is not None)
+    if not confirmed or not (hosted_allowed if hosted else local_allowed):
+        raise ValueError(
+            "Requires explicit simulation confirmation and either development demonstration mode "
+            "or authorized hosted simulation"
+        )
+    pond = db.scalar(select(Pond).where(Pond.id == DEMO_POND_ID).with_for_update(key_share=hosted))
     if pond is None or not pond.is_active or pond.name != DEMO_POND_NAME:
         raise ValueError("Requires the original active P001 demonstration pond")
     aerator = _require_aerator(db, DEMO_POND_ID, AERATOR_ID)

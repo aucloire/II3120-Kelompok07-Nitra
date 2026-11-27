@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Requ
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
+from app.core.config import hosted_enabled, hybrid_do_enabled
+from app.core.hybrid import DEMO_POND_ID, POND_ID
 from app.core.ingest_auth import authorize_ingest, authorize_monitoring_read
 from app.schemas.monitoring import (
     LatestReadingResponse,
@@ -45,6 +47,10 @@ def create_reading(
         payload.source_type, x_device_key, x_operator_key, payload.device_id,
         payload.source_identifier, authorization, db, request
     )
+    if hosted_enabled() and pondId == DEMO_POND_ID:
+        raise HTTPException(status_code=403, detail="P001 accepts hosted synthetic telemetry only")
+    if hybrid_do_enabled() and pondId == POND_ID and payload.source_type.value == "simulation":
+        raise HTTPException(status_code=403, detail="Hybrid synthetic DO is managed by the hosted publisher")
     reading = save_reading(db, pondId, payload)
     return ReadingAccepted(
         readingId=reading.id,
@@ -85,7 +91,7 @@ def get_history(
     from_at: Annotated[datetime | None, Query(alias="from")] = None,
     to_at: Annotated[datetime | None, Query(alias="to")] = None,
     parameterCode: Annotated[ParameterCode | None, Query()] = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    limit: Annotated[int, Query(ge=1, le=2100)] = 50,
 ) -> dict:
     if (from_at is not None and (from_at.tzinfo is None or from_at.utcoffset() is None)) or (
         to_at is not None and (to_at.tzinfo is None or to_at.utcoffset() is None)
@@ -93,4 +99,8 @@ def get_history(
         raise HTTPException(status_code=422, detail="from and to must include timezone offsets")
     if from_at is not None and to_at is not None and from_at > to_at:
         raise HTTPException(status_code=422, detail="from must be before or equal to to")
+    if limit > 100 and (not hosted_enabled() or pondId != DEMO_POND_ID
+                        or parameterCode is None or from_at is None or to_at is None
+                        or (to_at - from_at).total_seconds() > 7 * 86400):
+        raise HTTPException(status_code=422, detail="Extended history requires a bounded P001 parameter window")
     return get_reading_history(db, pondId, from_at, to_at, parameterCode, limit)

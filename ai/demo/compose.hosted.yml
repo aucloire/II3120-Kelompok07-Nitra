@@ -1,0 +1,15 @@
+# Local hosted-prototype verification only. Use with the root Compose file.
+services:
+  backend:
+    environment:
+      APP_ENV: development
+      NITRA_ENABLE_DEMO_FORECASTS: "0"
+      NITRA_ENABLE_HOSTED_DEMO: "1"
+      NITRA_ENABLE_HOSTED_HYBRID_DO: "1"
+      NITRA_HOSTED_DEMO_DATABASE: ${POSTGRES_DB:?Choose an isolated nitra_demo_ database}
+      NITRA_DEMO_PRESENTER_USER_IDS: ${NITRA_DEMO_PRESENTER_USER_IDS:-}
+      NITRA_CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-5176},http://127.0.0.1:${FRONTEND_PORT:-5176}
+  frontend:
+    environment:
+      VITE_HOSTED_DEMO: "true"
+      VITE_DEMO_MODE: "false"

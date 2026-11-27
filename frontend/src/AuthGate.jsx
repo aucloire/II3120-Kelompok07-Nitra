@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import IconButton from './components/IconButton';
 import App from './App';
+import SimulationControl from './components/SimulationControl';
 import Icon from './components/Icons';
 import { api, formatWib, readSessionToken } from './api';
 import Modal from './components/Modal';
@@ -75,5 +76,6 @@ export default function AuthGate(){
   if(DEMO)return <App/>;
   if(checking||failure)return <main className="auth-status"><p role="status">{failure||'Checking your session…'}</p>{failure&&<><IconButton label="Retry checking session" onClick={()=>setRetry(x=>x+1)}/><button className="btn" onClick={()=>logout()}>Sign out</button></>}</main>;
   if(!identity)return <AuthForm notice={notice} onLogin={user=>{setNotice('');setIdentity(user);}}/>;
+  if(window.location.pathname.replace(/\/$/, '') === '/demo-control') return <SimulationControl onLogout={()=>logout()}/>;
   return <><App identity={identity} onLogout={()=>logout()} onInvitations={()=>setInvites(true)}/>{invites&&identity.role==='manager'&&<Invitations onClose={()=>setInvites(false)}/>}</>;
 }

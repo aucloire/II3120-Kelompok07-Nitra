@@ -5,6 +5,7 @@ const SCOPES = {
   all: Object.keys(INITIAL_REFRESH),
   activity: ['monitoring', 'aerator'],
   reading: ['monitoring', 'history', 'aerator'],
+  telemetry: ['monitoring', 'history'],
   thresholds: ['monitoring', 'aerator'],
   context: ['context'],
   history: ['history'],
