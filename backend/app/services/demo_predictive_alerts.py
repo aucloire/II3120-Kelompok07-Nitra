@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.core.hybrid import DEMO_POND_ID
@@ -28,19 +28,26 @@ def current_warning(db: Session, now: datetime) -> Prediction | None:
         return None
     if not current_demo_prediction(db, row, now):
         return None
-    threshold = db.scalar(select(Threshold).where(
-        Threshold.pond_id == DEMO_POND_ID, Threshold.parameter_code == "DO"
-    ))
-    if (threshold is None or threshold.min_value != row.min_value_snapshot
+    # Fetch the configured bounds and exact forecast source measurement together.
+    # Both keys are unique; a missing row must still fail closed.
+    pair = db.execute(
+        select(Threshold, Measurement)
+        .select_from(Threshold)
+        .join(Measurement, and_(
+            Measurement.reading_id == row.source_reading_id,
+            Measurement.parameter_code == Threshold.parameter_code,
+        ))
+        .where(Threshold.pond_id == DEMO_POND_ID, Threshold.parameter_code == "DO")
+    ).one_or_none()
+    if pair is None:
+        return None
+    threshold, measured = pair
+    if (threshold.min_value != row.min_value_snapshot
             or threshold.max_value != row.max_value_snapshot):
         return None
     # The predictive workflow is for early warning. Actual out-of-range DO is
     # handled by the existing actual alert and treatment evaluation services.
-    measured = db.scalar(select(Measurement).where(
-        Measurement.reading_id == row.source_reading_id, Measurement.parameter_code == "DO"
-    ))
-    if (measured is None
-            or (threshold.min_value is not None and measured.value < threshold.min_value)
+    if ((threshold.min_value is not None and measured.value < threshold.min_value)
             or (threshold.max_value is not None and measured.value > threshold.max_value)):
         return None
     if not ((threshold.min_value is not None and row.predicted_value < threshold.min_value)
@@ -111,10 +118,13 @@ def inactive_demo_alert_ids(db: Session) -> set[str]:
 
 
 def demo_recommendations(db: Session) -> list[dict]:
+    alerts = db.scalars(_active_query()).all()
+    if not alerts:
+        return []
     forecast = current_warning(db, datetime.now(timezone.utc))
     if forecast is None:
         return []
-    alert = next((a for a in db.scalars(_active_query()) if matches(a, forecast)), None)
+    alert = next((a for a in alerts if matches(a, forecast)), None)
     if alert is None:
         return []
     items = [{

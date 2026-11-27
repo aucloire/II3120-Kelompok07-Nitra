@@ -32,6 +32,7 @@ Repository ini digunakan untuk mengembangkan dan menguji prototipe Nitrá pada m
 - [Demonstrasi aplikasi dengan AI dan data sintetis](ai/demo/README.md).
 - [Ringkasan modul AI](ai/README.md), [reproduksi penelitian](ai/forecasting/README.md), dan [hasil penelitian](ai/forecasting/RESULTS.md).
 - [Panduan verifikasi dan bukti pengujian](docs/test-cases/README.md).
+- [Optimasi implementasi, hasil verifikasi E2E, dan batasan pengukuran kinerja](docs/test-cases/optimization-verification.md).
 - [Integrasi IoT dan perangkat fisik](iot/README.md).
 
 **Kata kunci:** Internet of Things, Artificial Intelligence, aquaculture, water quality monitoring, forecasting, REST API, service-oriented architecture.

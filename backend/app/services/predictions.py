@@ -133,14 +133,23 @@ def get_latest_predictions(
     max_age = _setting("NITRA_PREDICTION_MAX_AGE_MINUTES", 60, 10080)
     now = datetime.now(timezone.utc)
     codes = [parameter_code] if parameter_code is not None else list(ParameterCode)
+    # Each scalar subquery keeps the existing indexed, deterministic top-one
+    # lookup, but all parameters are retrieved in one database round trip.
+    latest_ids = [
+        select(Prediction.id)
+        .where(Prediction.pond_id == pond_id, Prediction.parameter_code == code.value)
+        .order_by(Prediction.generated_at.desc(), Prediction.created_at.desc(), Prediction.id.desc())
+        .limit(1).correlate(None).scalar_subquery()
+        for code in codes
+    ]
+    latest_by_code = {
+        row.parameter_code: row
+        for row in db.scalars(select(Prediction).where(Prediction.id.in_(latest_ids)))
+    }
+    thresholds = None
     result = []
     for code in codes:
-        latest = db.scalar(
-            select(Prediction)
-            .where(Prediction.pond_id == pond_id, Prediction.parameter_code == code.value)
-            .order_by(Prediction.generated_at.desc(), Prediction.created_at.desc(), Prediction.id.desc())
-            .limit(1)
-        )
+        latest = latest_by_code.get(code.value)
         item = {
             "parameterCode": code,
             "predictedValue": None,
@@ -171,12 +180,15 @@ def get_latest_predictions(
                 item["predictionStatus"] = "valid"
                 item["riskStatus"] = latest.risk_status
                 if latest.risk_status != "unavailable":
-                    threshold = db.scalar(
-                        select(Threshold).where(
-                            Threshold.pond_id == pond_id,
-                            Threshold.parameter_code == code.value,
-                        )
-                    )
+                    if thresholds is None:
+                        thresholds = {
+                            row.parameter_code: row
+                            for row in db.scalars(select(Threshold).where(
+                                Threshold.pond_id == pond_id,
+                                Threshold.parameter_code.in_([item.value for item in codes]),
+                            ))
+                        }
+                    threshold = thresholds.get(code.value)
                     if (
                         threshold is None
                         or threshold.min_value != latest.min_value_snapshot

@@ -16,7 +16,8 @@ export const actionLabel = action => {
   if (action.aeratorCommandId || action.decisionType === 'confirm_aerator_command') return `Turn ${action.actionType === 'aeration_shutdown' ? 'OFF' : 'ON'} Aerator ${action.aeratorId || ''}`.trim();
   return ACTION_TYPES[action.actionType] || action.actionType?.replaceAll('_', ' ') || action.decisionType?.replaceAll('_', ' ') || '—';
 };
-export const valueLabel = (value, code) => value == null ? '—' : `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(value)}${PARAMETERS[code]?.unit ? ` ${PARAMETERS[code].unit}` : ''}`;
+const evaluationFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
+export const valueLabel = (value, code) => value == null ? '—' : `${evaluationFormatter.format(value)}${PARAMETERS[code]?.unit ? ` ${PARAMETERS[code].unit}` : ''}`;
 export function evaluationLabel(action) {
   if (action.evaluationStatus === 'pending') return 'Pending evaluation';
   if (action.evaluationStatus === 'unavailable') return 'Evaluation unavailable';

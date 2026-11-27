@@ -6,7 +6,7 @@ import FeedingPicker, { parseFeeding, wibInput } from './FeedingPicker';
 import { PARAMETERS, valueLabel } from './TreatmentLog';
 import { ActionButton } from './Modal';
 
-export default function RecheckPicker({ pondId, action, performedAt, identity, demo, demoReadings, disabled, selection, onSelection, onRecorded, onDraftChange }) {
+export default function RecheckPicker({ pondId, action, performedAt, identity, demo, demoReadings, disabled, selection, onSelection, onRecorded, onDraftChange, onReadingSaved }) {
   const [code, setCode] = useState(action.alertParameterCode || action.evaluationParameterCode || 'DO');
   const [rows, setRows] = useState([]);
   const [recorded, setRecorded] = useState(null);
@@ -61,6 +61,7 @@ export default function RecheckPicker({ pondId, action, performedAt, identity, d
     lock.current = true; setSaving(true); onRecorded(true);
     try {
       const result = demo ? { readingId: `DEMO-${crypto.randomUUID()}`, validationStatus: 'valid' } : await nitraApi.recordReading(pondId, { sourceType: 'manual', sourceIdentifier: `user:${identity.userId}`, recordedAt: timestamp, measurements: [{parameterCode: code, value: Number(value), unit: parameter.unit}] });
+      if (!demo) onReadingSaved?.();
       if (result.validationStatus !== 'valid') {setInfo('Reading saved, but it did not pass validation and cannot be linked.');return;}
       setRecorded({ readingId: result.readingId, parameterCode: code, value: Number(value), unit: parameter.unit, recordedAt: timestamp, sourceType: demo ? 'simulation' : 'manual', validationStatus: 'valid' });
       onSelection(result.readingId); setManual(false); setInfo('Reading recorded and selected. Save the treatment to link it.'); setRefresh(n => n + 1);
@@ -71,12 +72,15 @@ export default function RecheckPicker({ pondId, action, performedAt, identity, d
   return <section className="treatment-recheck">
     <div className="treatment-section-heading"><h3>Water quality recheck</h3><IconButton label="Refresh readings" disabled={disabled || saving || !from || loading} onClick={() => setRefresh(n => n + 1)}/></div>
     <Dropdown label="Parameter" value={code} disabled={disabled || saving || !!action.alertParameterCode} onChange={value => {setCode(value);onSelection('');setRecorded(null);setInfo('');}} options={Object.entries(PARAMETERS).map(([value, item]) => ({value, label: item.label}))}/>
-    <Dropdown label="Validated reading" disabled={disabled || saving || !from || loading} value={selected?.readingId || ''} onChange={onSelection} options={[{value: '', label: loading ? 'Loading readings…' : !from ? 'Set the treatment time first' : candidates.length ? 'Select a reading' : 'No eligible readings'}, ...candidates.map(row => ({value: row.readingId, label: `${valueLabel(row.value, row.parameterCode)} · ${formatWib(row.recordedAt)} · ${row.sourceType}`}))]}/>
+    <Dropdown label="Validated recheck reading (optional)" disabled={disabled || saving || !from || loading || !candidates.length} value={selected?.readingId || ''} onChange={onSelection} options={[{value: '', label: loading ? 'Loading readings…' : !from ? 'Set the treatment time first' : candidates.length ? 'Select a reading' : 'No eligible readings'}, ...candidates.map(row => ({value: row.readingId, label: `${valueLabel(row.value, row.parameterCode)} · ${formatWib(row.recordedAt)} · ${row.sourceType}`}))]}/>
+    {from && !loading && !error && !candidates.length ? <p className="modal-note" role="status">Refresh after a new reading is recorded ({formatWib(from)} WIB or later), or link one later.</p> : <p className="modal-note">Choose a valid reading at or after treatment, and after any linked alert reading.</p>}
+    {action.alertType === 'predictive' && action.evaluationStatus !== 'unavailable' && <p className="modal-note">Predictive-only alert: rechecks do not establish treatment impact.</p>}
     {selection && !selected && !loading && <p className="modal-note">The selected reading is no longer eligible. <button type="button" className="command-review" onClick={()=>onSelection('')}>Clear selection</button></p>}
     {error && <p className="form-error" role="alert">Unable to load readings: {error}</p>}
     {info && <p className="treatment-info" role="status">{info}</p>}
-    {!manual && <button className="command-review" type="button" disabled={disabled || saving || !from} onClick={() => {setManual(true);setRecordError('');}}>Record a manual reading</button>}
+    {!manual && <ActionButton className="btn-secondary manual-reading-button" icon="plus" disabled={disabled || saving || !from} onClick={() => {setManual(true);setRecordError('');}}>Record a manual reading</ActionButton>}
     {manual && <div className="treatment-measurement">
+      {!demo && pondId === 'P001' && <p className="aerator-warning" role="status">Manual readings in P001 can interrupt synthetic forecasts and the scenario runner. Prefer a simulated recheck; record only real observations here.</p>}
       <label className="field"><span>{parameter.label}{parameter.unit ? ` (${parameter.unit})` : ''}</span><input type="text" inputMode="decimal" value={value} disabled={disabled || saving} onChange={e => setValue(e.target.value)} placeholder="Enter measured value"/></label>
       <FeedingPicker label="Recheck time" value={time} onChange={setTime} disabled={disabled || saving}/>
       {recordError && <p role="alert" className="form-error">{recordError}</p>}

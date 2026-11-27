@@ -6,6 +6,7 @@ Choose the relevant guide:
 |---|---|
 | Backend API, authentication and database acceptance | [Backend acceptance plan](acceptance-test-plan.md) |
 | AI models, synthetic telemetry, predictions, warnings, role workflow and software control | [AI and software demonstration](ai-demonstration.md) |
+| Implementation optimization, browser E2E and network evidence | [Optimization and release verification](optimization-verification.md) |
 | Historical forecasting methods and quality audits | [Research methodology](../../ai/forecasting/README.md) and [results](../../ai/forecasting/RESULTS.md) |
 | Physical ESP32 tests | [Physical sensor testing](../../iot/esp32/physical/TESTING.md) |
 

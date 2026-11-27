@@ -87,6 +87,12 @@ docker compose exec backend python -m app.scripts.create_user --username demo-ma
 docker compose exec backend python -m app.scripts.create_user --username demo-operator --role operator
 ```
 
+### Preserve a purely synthetic P001 history
+
+Do not record manual observations in P001 when preparing the software aerator demonstration. The forecast runner requires compatible latest input windows, whereas the software aerator rejects **any** non-simulation reading in P001, even an older manual observation. Reseeding can restore a compatible forecast window after enough time has elapsed, but cannot remove this controller restriction. Preserve the original records and use a separate local Compose project if needed. Never delete, relabel or retimestamp measurements to bypass provenance checks.
+
+Stop the original project and all telemetry publishers before reusing its host ports. In each new command, add `-p nitra-final-e2e` immediately after `docker compose` (including commands using both Compose files). An unused project name creates separate database and dependency volumes while reusing source code and trusted model artifacts. Initialize migrations, seed the demo pond, create accounts and build the worker as above. Do not use `down -v`. Seed `low` for actual-alert evaluation; select a later synthetic reading for recheck instead of entering a manual observation. Return to the original project explicitly after stopping the isolated environment. See the [verification record](../../docs/test-cases/optimization-verification.md).
+
 ## Seed measurements and publish predictions
 
 Stop other P001 publishers before seeding. The combined command appends up to 73 synthetic observations spanning six hours at five-minute intervals (219 individual measurements), adds missing illustrative thresholds and pond context without replacing existing settings, then publishes forecasts. All measurements use `simulation` / `SIM-DEMO-001` with no device ID.

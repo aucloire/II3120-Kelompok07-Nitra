@@ -1,3 +1,5 @@
+import { parseRetryAfter } from './polling';
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8002/api/v1').replace(/\/$/, '');
 
 export function readSessionToken() {
@@ -10,27 +12,48 @@ export class ApiError extends Error {
 
 export async function api(path, { method = 'GET', body, signal, headers = {} } = {}) {
   const token = readSessionToken();
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    signal,
-    cache: 'no-store',
-    headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  if (!response.ok) {
-    let detail = '';
-    try {
-      const payload = await response.json();
-      detail = typeof payload.detail === 'string' ? payload.detail : '';
-    } catch {}
-    if (response.status === 401 && token && token === readSessionToken() && !['/auth/login', '/auth/register'].includes(path)) window.dispatchEvent(new Event('nitra:expired'));
-    throw new ApiError(detail || (response.status === 401 ? 'Sign-in required to view live pond information.' : `Request failed (${response.status}).`), response.status);
+  // Bound read latency without retrying or timing out ambiguous write operations.
+  const controller = method === 'GET' ? new AbortController() : null;
+  let timedOut = false, timeout;
+  const cancel = () => controller?.abort();
+  if (controller) {
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
+    timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 45000);
   }
-  return response.status === 204 ? null : response.json();
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method,
+      signal: controller?.signal || signal,
+      cache: 'no-store',
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const payload = await response.json();
+        detail = typeof payload.detail === 'string' ? payload.detail : '';
+      } catch {}
+      if (response.status === 401 && token && token === readSessionToken() && !['/auth/login', '/auth/register'].includes(path)) window.dispatchEvent(new Event('nitra:expired'));
+      const error = new ApiError(detail || (response.status === 401 ? 'Sign-in required to view live pond information.' : `Request failed (${response.status}).`), response.status);
+      error.retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
+      throw error;
+    }
+    return response.status === 204 ? null : await response.json();
+  } catch (error) {
+    if (timedOut && !signal?.aborted && !error.status) throw new ApiError('The server is taking longer than expected. Try again shortly.', 408);
+    throw error;
+  } finally {
+    if (controller) {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
 }
 
 const pondPath = (pondId) => `/ponds/${encodeURIComponent(pondId)}`;
@@ -63,12 +86,7 @@ export const nitraApi = {
   }),
 };
 
-export function formatWib(value, options = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour12: false, ...options }).format(date);
-}
+export { formatWib } from './formatWib.js';
 
 export function safeNumber(value, decimals = 1) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(decimals) : '—';

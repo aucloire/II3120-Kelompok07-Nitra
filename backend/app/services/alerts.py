@@ -9,7 +9,12 @@ from app.core.hybrid import DEMO_POND_ID, POND_ID
 from app.models import Alert, Measurement, Pond, Reading, Threshold
 from app.schemas.monitoring import ParameterCode
 from app.services.demo_predictive_alerts import demo_recommendations, inactive_demo_alert_ids
-from app.services.monitoring import MAX_FUTURE_SKEW, _utc, get_latest_readings
+from app.services.monitoring import (
+    MAX_FUTURE_SKEW,
+    _utc,
+    latest_reading_snapshot,
+    reading_max_age_minutes,
+)
 
 
 def process_actual_alerts(db: Session, reading: Reading, items: list[Measurement]) -> None:
@@ -144,8 +149,8 @@ def get_alerts(
 
 
 def get_recommendations(db: Session, pond_id: str) -> dict:
-    latest = get_latest_readings(db, pond_id)
-    statuses = {row["parameterCode"].value: row for row in latest["readings"]}
+    _require_pond(db, pond_id)
+    max_age_minutes = reading_max_age_minutes()
     alerts = list(
         db.scalars(
             select(Alert)
@@ -157,13 +162,15 @@ def get_recommendations(db: Session, pond_id: str) -> dict:
             .order_by(Alert.triggered_at.desc())
         )
     )
-    do_threshold = db.scalar(
-        select(Threshold).where(Threshold.pond_id == pond_id, Threshold.parameter_code == "DO")
-    )
+    # Hybrid synthetic DO is not eligible for operational recommendations.
+    alerts = [alert for alert in alerts if not (pond_id == POND_ID and alert.parameter_code == "DO")]
     recommendations = []
+    if alerts:
+        readings, do_minimum = latest_reading_snapshot(db, pond_id, max_age_minutes)
+        statuses = {row["parameterCode"].value: row for row in readings}
+    else:
+        statuses, do_minimum = {}, None
     for alert in alerts:
-        if pond_id == POND_ID and alert.parameter_code == "DO":
-            continue
         if statuses[alert.parameter_code]["parameterStatus"] != "warning":
             continue
         recommendations.append(
@@ -178,9 +185,8 @@ def get_recommendations(db: Session, pond_id: str) -> dict:
         )
         if (
             alert.parameter_code == "DO"
-            and do_threshold is not None
-            and do_threshold.min_value is not None
-            and statuses["DO"]["value"] < float(do_threshold.min_value)
+            and do_minimum is not None
+            and statuses["DO"]["value"] < float(do_minimum)
         ):
             recommendations.append(
                 {

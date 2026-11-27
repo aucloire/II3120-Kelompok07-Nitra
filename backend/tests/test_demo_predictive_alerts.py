@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.hybrid import DEMO_POND_ID, DEMO_POND_NAME, DEMO_SOURCE_ID, POND_ID
 from app.db import Base
-from app.models import Aerator, Alert, Pond, Prediction, Reading, Threshold
+from app.models import Aerator, Alert, AppUser, Pond, Prediction, Reading, Threshold
 from app.schemas.alerts import AlertList, RecommendationList
 from app.schemas.monitoring import ParameterCode, ReadingCreate
 from app.scripts.seed_demo_history import seed_history
@@ -204,16 +204,26 @@ def test_stale_forecast_is_not_an_active_warning(db, monkeypatch):
 
 
 def test_notification_uses_effective_warning_status(db, monkeypatch):
+    user = AppUser(
+        username="notification-test",
+        role="operator",
+        password_hash="unused-test-hash",
+        created_at=datetime.now(timezone.utc) - timedelta(days=1),
+    )
+    db.add(user)
+    db.commit()
+
     publish(db, seed(db))
     db.commit()
     from app.services.notifications import _alert_items
 
     alert_id = alerts(db)[0]["alertId"]
-    item, = _alert_items(db, {alert_id})
+    item, = _alert_items(db, user, {alert_id})
     assert item["alertType"] == "predictive"
     assert item["alertStatus"] == "active"
     assert item["notificationId"] == f"alert:{alert_id}"
+
     monkeypatch.setenv("NITRA_ENABLE_DEMO_FORECASTS", "0")
-    item, = _alert_items(db, {alert_id})
+    item, = _alert_items(db, user, {alert_id})
     assert item["alertStatus"] == "resolved"
     assert db.get(Alert, alert_id).status == "active"
